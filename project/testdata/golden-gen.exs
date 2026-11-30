@@ -43,7 +43,7 @@ config_texts = [
   hdr <> "commands:\n  checks:\n    - just text\n    - [a]\n    -\n",
   hdr <> "commands:\n  checks:\n    -\n      name: z\n      run: q\n",
   hdr <> "commands:\n  checks:\n    - name: 1\n      run: x\n",
-  hdr <> "commands:\n  checks:\n    - name: 'x'\n      run: ''\n",
+  hdr <> "commands:\n  checks:\n    - name: 'x'\n      run: fmt\n",
   hdr <> "commands:\n  checks:\n    - name: x\n      run: ~\n",
   hdr <> "commands:\n  acceptance:\n    run: 'a'\n    steps_dir: features/steps///\n",
   hdr <> "commands:\n  acceptance:\n    run: a\n",

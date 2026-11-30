@@ -247,6 +247,8 @@ func parseChecksFile(text string, committed []Check) (map[string]string, []probl
 		switch {
 		case !okName || !okRun:
 			v.add(item.line, "a check needs a name and a run string")
+		case run == "":
+			v.add(item.line, "check "+name+" run must not be empty")
 		case seen[name]:
 			v.add(item.line, "check name "+name+" is used twice")
 		case !hasCheck(committed, name):
@@ -414,6 +416,8 @@ func (v *validator) checks(node *yamlNode) []Check {
 		switch {
 		case !okName || !okRun:
 			v.add(item.line, "a check needs a name and a run string")
+		case run == "":
+			v.add(item.line, "check "+name+" run must not be empty")
 		case name == "acceptance" || name == "model":
 			v.add(item.line, "check name "+name+" is reserved")
 		case !checkNameRe.MatchString(name):
