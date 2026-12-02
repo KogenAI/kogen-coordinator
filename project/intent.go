@@ -140,20 +140,29 @@ func fetch(root string, overlay map[string][]byte, rel string) ([]byte, error) {
 	if b, ok := overlay[rel]; ok {
 		return b, nil
 	}
+	target, err := confinedPath(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(target)
+}
+
+// confinedPath resolves a clean relative path for a disk read inside root.
+func confinedPath(root, rel string) (string, error) {
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	target, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	base, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	inside, err := filepath.Rel(base, target)
 	if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) || filepath.IsAbs(inside) {
-		return nil, fmt.Errorf("project path %q resolves outside the project", rel)
+		return "", fmt.Errorf("project path %q resolves outside the project", rel)
 	}
-	return os.ReadFile(target)
+	return target, nil
 }
 
 // cleanRelative reports whether rel is a non-empty relative path whose components are all

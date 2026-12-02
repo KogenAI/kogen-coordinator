@@ -2,9 +2,11 @@ package project
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"math/rand"
 	"os"
@@ -1213,5 +1215,87 @@ func TestFetchConfinesReadsToRoot(t *testing.T) {
 	}
 	if _, err := Fetch(root, nil, "missing.txt"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("missing file error = %v, want not-exist", err)
+	}
+}
+
+func TestIntentProtectedDiff(t *testing.T) {
+	root := gitRepo(t)
+	sidecar := IntentDir(demoSlug) + "/protected-changes.json"
+	writeFile(t, root, IntentMDPath(demoSlug), demoMD(demoParts{}))
+	writeFile(t, root, ConfigPath, "version: 1\nprotect: [guard/, alias/]\n")
+	writeFile(t, root, "guard/a", "a\n")
+	writeFile(t, root, "guard/empty", "")
+	writeFile(t, root, "unguarded", "a\n")
+	if err := os.Link(filepath.Join(root, "guard/a"), filepath.Join(root, "guard/hard")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a", filepath.Join(root, "guard/link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("guard", filepath.Join(root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	// Listing the ancestor alias on the original baseline distinguishes a rejected
+	// symlink component from a path that simply isn't protected.
+	writeFile(t, root, IntentMDPath(demoSlug), demoMD(demoParts{acc: sp("Acceptance:\n- " + FeaturePath(demoSlug) + "\n- alias/a\n- .git/config\n- guard/missing")}))
+	row := func(path, before, after string) string {
+		return fmt.Sprintf(`{"path":%q,"before":%q,"after":%q}`, path, before, after)
+	}
+	a := row("guard/a", "YQo=", "")
+	empty := row("guard/empty", "", "AP8=")
+	valid := " \n[" + empty + ",\n" + a + "]\n"
+	check := func(t *testing.T, overlay map[string][]byte, want string, refuse bool) {
+		t.Helper()
+		i, err := ReadIntent(root, demoSlug, overlay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := i.ProtectedDiff()
+		if string(got) != want || (err != nil) != refuse || (want == "" && got != nil) {
+			t.Fatalf("ProtectedDiff() = %q, %v; want %q (refuse: %v)", got, err, want, refuse)
+		}
+	}
+	check(t, nil, "", false)
+	check(t, map[string][]byte{sidecar: []byte(valid), "guard/a": []byte("not the original")}, valid, false)
+	if _, err := os.Lstat(filepath.Join(root, sidecar)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("overlay proposal was materialized: %v", err)
+	}
+	writeFile(t, root, sidecar, valid)
+	check(t, nil, valid, false)
+	for _, tc := range []struct{ name, proposal string }{
+		{"empty file", ""},
+		{"invalid UTF-8", "[\xff]"},
+		{"empty array", `[]`},
+		{"not an array", a},
+		{"trailing value", valid + `[]`},
+		{"duplicate key", `[{"path":"guard/a","\u0070ath":"guard/a","before":"YQo=","after":""}]`},
+		{"unknown key", `[{"path":"guard/a","before":"YQo=","after":"","mode":"0644"}]`},
+		{"missing key", `[{"path":"guard/a","before":"YQo="}]`},
+		{"null value", `[{"path":"guard/a","before":"YQo=","after":null}]`},
+		{"non-string value", `[{"path":"guard/a","before":"YQo=","after":0}]`},
+		{"unpadded", "[" + row("guard/a", "YQo", "") + "]"},
+		{"noncanonical base64", "[" + row("guard/a", "YQp=", "") + "]"},
+		{"no-op", "[" + row("guard/a", "YQo=", "YQo=") + "]"},
+		{"stale", "[" + row("guard/a", "YQ==", "") + "]"},
+		{"unprotected", "[" + row("unguarded", "YQo=", "") + "]"},
+		{"missing target", "[" + row("guard/missing", "", "YQ==") + "]"},
+		{"traversal", "[" + row("guard/../unguarded", "YQo=", "") + "]"},
+		{"dot path", "[" + row("guard/./a", "YQo=", "") + "]"},
+		{"Git metadata", "[" + row(".git/config", base64.StdEncoding.EncodeToString([]byte(readFile(t, filepath.Join(root, ".git/config")))), "") + "]"},
+		{"proposal itself", "[" + row(sidecar, base64.StdEncoding.EncodeToString([]byte(valid)), "") + "]"},
+		{"duplicate path", "[" + a + "," + a + "]"},
+		{"hardlink aliases", "[" + a + "," + row("guard/hard", "YQo=", "") + "]"},
+		{"symlink target", "[" + row("guard/link", "YQo=", "") + "]"},
+		{"symlink ancestor", "[" + row("alias/a", "YQo=", "") + "]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			check(t, map[string][]byte{sidecar: []byte(tc.proposal)}, "", true)
+		})
+	}
+	if orig := readFile(t, filepath.Join(root, "guard/a")); orig != "a\n" {
+		t.Fatalf("original changed: %q", orig)
+	}
+	if got := readFile(t, filepath.Join(root, sidecar)); got != valid {
+		t.Fatalf("disk proposal changed: %q", got)
 	}
 }

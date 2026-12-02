@@ -1,6 +1,10 @@
 package contract
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -159,5 +163,142 @@ func TestApprovalOfTheBaselineHash(t *testing.T) {
 	f.write(t, "guard.cfg", "changed\n")
 	if project.Hash(f.Dir, must(project.Baseline(f.Dir, "fixture", cfg))) == approval.SHA256 {
 		t.Fatal("a changed protected file keeps the approval hash")
+	}
+}
+
+// Shape and Build share exact card input and the ordinary persisted approval. The candidate
+// needs neither a Git repository nor the original receipt and cannot choose its baseline.
+func TestApprovalOfExactProtectedReplacement(t *testing.T) {
+	f := newProjectFx(t)
+	sidecar := project.IntentDir(fixtureSlug) + "/protected-changes.json"
+	replacement := strings.Replace(fixtureConfig, "protect:\n  - guard.cfg", "protect: []", 1)
+	b64 := base64.StdEncoding.EncodeToString
+	proposal := " [\n  {\"path\":\".kogen/project.yaml\",\"before\":\"" + b64([]byte(fixtureConfig)) +
+		"\",\"after\":\"" + b64([]byte(replacement)) + "\"}\n ]\n"
+	f.write(t, sidecar, proposal)
+	i := must(project.LoadIntent(f.Dir, fixtureSlug))
+	card := must(i.ProtectedDiff())
+	equal(t, "card bytes", string(card), proposal)
+	var rows []struct{ Path, Before, After string }
+	if err := json.Unmarshal(card, &rows); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "card path", rows[0].Path, project.ConfigPath)
+	equal(t, "card before", string(must(base64.StdEncoding.DecodeString(rows[0].Before))), fixtureConfig)
+	equal(t, "card after", string(must(base64.StdEncoding.DecodeString(rows[0].After))), replacement)
+
+	cfg := must(project.LoadConfig(f.Dir))
+	paths := must(project.Baseline(f.Dir, fixtureSlug, cfg))
+	hash := project.Hash(f.Dir, paths)
+	if err := project.CaptureSource(f.Dir, fixtureSlug, cfg, project.ShapeSource{
+		Request: "Replace configuration", Origin: must(project.CaptureOrigin(f.Dir, cfg)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ref := must(project.BindSource(f.Dir, fixtureSlug))
+	equal(t, "receipt contract", ref.ContractSHA256, hash)
+	approval := project.Approval{Slug: fixtureSlug, Base: f.Head(), SHA256: hash,
+		Approver: fixtureIdentity, ApprovedAt: "2026-11-03T00:00:00Z",
+		SourceProvenance: ref.Map(), ProtectedDiffSHA256: sha256Hex(card)}
+	persist := func(t *testing.T, a project.Approval) *project.Approval {
+		t.Helper()
+		if err := project.WriteApproval(f.Dir, a); err != nil {
+			t.Fatal(err)
+		}
+		return must(project.ReadApproval(f.Dir, fixtureSlug))
+	}
+	signed := persist(t, approval)
+	approvalPath := project.ApprovalPath(f.Dir, fixtureSlug)
+	wire := readFile(t, approvalPath)
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(wire), &fields); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "wire marker", fields["protected_diff_sha256"], any(sha256Hex([]byte(proposal))))
+	equal(t, "signed original full baseline", signed.SHA256, hash)
+
+	candidate := t.TempDir()
+	for _, p := range paths {
+		writeFile(t, candidate, p, readFile(t, filepath.Join(f.Dir, p)))
+	}
+	writeFile(t, candidate, project.ConfigPath, replacement)
+	if err := signed.ValidateProtectedCandidate(f.Dir, fixtureSlug, candidate); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "approval unchanged", readFile(t, approvalPath), wire)
+	equal(t, "receipt unchanged", must(project.BindSource(f.Dir, fixtureSlug)).Equal(ref), true)
+	equal(t, "original configuration untouched", readFile(t, filepath.Join(f.Dir, project.ConfigPath)), fixtureConfig)
+	equal(t, "candidate configuration untouched", readFile(t, filepath.Join(candidate, project.ConfigPath)), replacement)
+
+	refuses := func(t *testing.T, a *project.Approval, slug string) {
+		t.Helper()
+		if a.ValidateProtectedCandidate(f.Dir, slug, candidate) == nil {
+			t.Fatal("candidate unexpectedly matched")
+		}
+	}
+	refuses(t, nil, fixtureSlug)
+	refuses(t, signed, "other")
+	for _, tc := range []struct {
+		name string
+		edit func(*project.Approval)
+	}{
+		{"missing base", func(a *project.Approval) { a.Base = "" }},
+		{"wrong marker", func(a *project.Approval) { a.ProtectedDiffSHA256 = strings.Repeat("0", 64) }},
+		{"wrong receipt binding", func(a *project.Approval) { a.SourceProvenance["contract_sha256"] = strings.Repeat("0", 64) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := approval
+			a.SourceProvenance = maps.Clone(a.SourceProvenance)
+			tc.edit(&a)
+			refuses(t, persist(t, a), fixtureSlug)
+		})
+	}
+	signed = persist(t, approval)
+	t.Run("candidate proposal changed", func(t *testing.T) {
+		writeFile(t, candidate, sidecar, proposal+"\n")
+		refuses(t, signed, fixtureSlug)
+		writeFile(t, candidate, sidecar, proposal)
+	})
+	t.Run("target mode changed", func(t *testing.T) {
+		p := filepath.Join(candidate, project.ConfigPath)
+		original := must(os.Stat(p)).Mode()
+		if err := os.Chmod(p, original|fs.FileMode(0o100)); err != nil {
+			t.Fatal(err)
+		}
+		refuses(t, signed, fixtureSlug)
+		if err := os.Chmod(p, original); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("target cannot be read as a regular file", func(t *testing.T) {
+		p := filepath.Join(candidate, project.ConfigPath)
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		refuses(t, signed, fixtureSlug)
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, candidate, project.ConfigPath, replacement)
+	})
+
+	t.Run("receipt binds a different baseline", func(t *testing.T) {
+		other := strings.Repeat("1", 64)
+		newRef := must(project.RefreshSource(f.Dir, fixtureSlug, other, ref))
+		a := approval
+		a.SourceProvenance = newRef.Map()
+		refuses(t, persist(t, a), fixtureSlug)
+	})
+
+	legacy := approval
+	legacy.Base, legacy.ProtectedDiffSHA256, legacy.SourceProvenance = "", "", nil
+	readLegacy := persist(t, legacy)
+	refuses(t, readLegacy, fixtureSlug)
+	writeFile(t, candidate, project.ConfigPath, fixtureConfig)
+	if err := readLegacy.ValidateProtectedCandidate(f.Dir, fixtureSlug, candidate); err != nil {
+		t.Fatalf("unchanged legacy baseline: %v", err)
 	}
 }

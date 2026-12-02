@@ -201,13 +201,19 @@ func Hash(root string, paths []string) string {
 // HashWithUnreadable returns the approval hash and the sorted paths with non-absence read errors.
 // Duplicate paths contribute and appear once per occurrence.
 func HashWithUnreadable(root string, paths []string) (string, []string) {
+	return hashPathDigests(paths, func(p string) ([sha256.Size]byte, error) {
+		return fileDigest(filepath.Join(root, p))
+	})
+}
+
+func hashPathDigests(paths []string, readDigest func(string) ([sha256.Size]byte, error)) (string, []string) {
 	var unreadable []string
 	sorted := slices.Clone(paths)
 	slices.Sort(sorted)
 	var buf bytes.Buffer
 	for _, p := range sorted {
 		digest := "missing"
-		if sum, err := fileDigest(filepath.Join(root, p)); err == nil {
+		if sum, err := readDigest(p); err == nil {
 			digest = hex.EncodeToString(sum[:])
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			digest = "unreadable"
@@ -243,6 +249,8 @@ type Approval struct {
 	Approver         string         `json:"approver"`
 	ApprovedAt       string         `json:"approved_at"`
 	SourceProvenance map[string]any `json:"source_provenance"`
+	// ProtectedDiffSHA256 binds the exact proposal bytes shown on the approval card.
+	ProtectedDiffSHA256 string `json:"protected_diff_sha256,omitempty"`
 }
 
 // ApprovalPath is the approval file of an Intent (an absolute path under root).
