@@ -1,0 +1,11 @@
+{
+  "None": false,
+  "Path": ".kogen/models/quint-spec-replay-coordinator/model.qnt",
+  "Invariants": [
+    "noStaleAcceptance",
+    "proofLayersOrdered"
+  ],
+  "Seed": "114",
+  "Samples": "300",
+  "Steps": "12"
+}

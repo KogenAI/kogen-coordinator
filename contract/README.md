@@ -68,6 +68,53 @@ Each item is asserted so that changing it fails the suite.
 - `not-a-git-repo` and `identity-missing`, `TestOpenAndIdentity`: the repository and identity errors.
 - `durable-skip`, `TestDurableSyncIsSkippedInTests`: `Sync` after `SkipSyncInTests`.
 - `route-cycle`, `route-resume` and `route-stages`, `TestRouteCycleAndResume`: the verify → review → commit cycle (a red pass returns the repair feedback, a drifted approval verifies and reviews again), the resume of a failed commit (finished alone, never restarted), of a review-only checkpoint and of a review its reviewer cannot continue (a fresh review) or can (continued), and the persisted stage names. Derived from kogen-build's routing (`build/route.go`, `builder.go`), which this change moved here.
+- `versioned-replay`, `TestReplayStatefulPaths`, `TestReplayResolutionAndOutsideLink`, `TestReplaySpecValidation`, `TestReplayCheckIdentity` and `TestReplayEvidenceValidation`: the versioned repository replay contract (see below) — the companion spec and portable evidence encoder/reader, exact path/ownership resolution and the outside-link refusal, ordered effective-check identity, artifact digest validation, and the seven retained Quint event sequences applied to the production predicates and a real fixture candidate.
+
+## Versioned repository replay contract
+
+Package `project` supplies the portable encoder/reader and the shared identity predicates of the
+versioned repository replay contract; invocation, checkpoint and review/commit authority stay with
+their existing owners. The contract suite's `contract/replaydriver` is a thin native adapter over
+it (a Go `main` whose package description names Quint followed by replay), used by the disposable
+plain-Git acceptance fixtures to publish, resolve, record and resume.
+
+- **Enrollment and resolution.** The sole enrollment signal of a versioned Intent is its version-1
+  companion document `project.ReplaySpecPath(slug)` (`.kogen/intents/<slug>/replay.json`), keyed by
+  its repository and slug. Its absence leaves the legacy `Baseline` order, approval hash, JSON and
+  layout untouched; a present unsupported, malformed or unreadable document is refused, distinct
+  from genuine absence. `ResolveReplay` resolves the existing model, feature and acceptance list by
+  the existing conventions, adds the registered inputs to the exact baseline, validates every
+  registered input component-by-component as a readable regular repository-relative slash path
+  (no traversal, Git metadata or symlink components), and requires each obligation's check to be a
+  configured check. A refusal names the offending path or check and supplies no resolution. The
+  versioned hash reuses the legacy path/byte digest algorithm over the exact resolved input set.
+- **Three distinct proof layers.** `ReplayEvidence` records the declared Quint model verification,
+  the named reachability witnesses and the native replay results separately, with the owner, Intent
+  digest and exact source set, candidate tree identity, ordered effective check identities,
+  tool/runtime identities and versions, arguments, bounds and seed, exact traces, observed results
+  and statuses/logs. Obligations are declared independently of what the generator emits, keyed by
+  named path paired with its check. `WitnessCoverage` requires every declared path and rejects
+  unknown or duplicate claims; `ReplayResults` requires a real successful replay whose observed
+  result equals the witness expectation. A missing witness or an incorrect real result refuses at
+  the named path and check even when the other layers pass.
+- **Portable evidence and fresh consumption.** `EncodeReplayEvidence`/`DecodeReplayEvidence` and
+  `WriteReplayEvidence`/`LoadReplayEvidence` carry a version-1 UTF-8 JSON manifest with relative
+  artifact names and lowercase SHA-256 references; unknown versions, duplicate identities and
+  missing or inconsistent references are refused. `ValidateReplayReferences` recomputes every
+  artifact digest from the retained evidence directory (outside the candidate). `ResumeReplay`
+  re-resolves the current inputs, requires the approval to match, and reuses the evidence only on
+  the manifest digest supplied by the caller's trusted checkpoint and the freshly resolved tool
+  identity, as well as an exact match of Intent (`ExactIntent`), candidate (`ExactCandidate`) and ordered effective
+  checks (`ExactChecks`); a same-name override that changes the effective command refuses at that
+  check name. Missing, mismatched or refused evidence preserves the refusal and never advances a
+  resumed run. Neither acceptance nor replay grants review or commit authority.
+
+The disposable acceptance fixture runs the candidate and loads the producer's evidence in a fresh
+process. The Go fixture applies retained model events and replays the concrete shell candidate;
+its retained model verification and witness artifacts were produced by Quint. The fixture covers
+exact success, omission, incorrect result, stale identity and missing evidence. Counterpart consumer changes and the
+coordinated cutover's owner/integrated qualifications are owned by the linked change set, not by
+this component.
 
 ## Differences from consumer expectations
 

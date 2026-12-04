@@ -1,0 +1,1 @@
+{"#meta":{"format":"ITF","format-description":"https://apalache-mc.org/docs/adr/015adr-trace.html","source":"model.qnt","status":"passed","description":"Created by Quint on Fri Dec 04 2026 21:03:06 GMT+0000 (Coordinated Universal Time)","timestamp":1796418186071},"vars":["expectText"],"states":[{"#meta":{"index":0},"expectText":"ready"}]}
