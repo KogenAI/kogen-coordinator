@@ -229,6 +229,27 @@ type Materialized struct {
 // that tree, populated from the exact blob identities without checkout or attribute
 // filters. Entry paths that are absolute, climb out, name .git, or pass through a symlink are refused.
 func (r *Repo) Materialize(tree, dir string) (*Materialized, error) {
+	return r.materialize(tree, dir, "")
+}
+
+// MaterializeOnBase is Materialize with the layout of a pull request: base, a commit of the
+// checkout, stays reachable in the copy, the branch the checkout is on (when it is on one)
+// points at base, and HEAD is detached at the candidate commit, a child of base. So
+// `git merge-base HEAD <branch>` and `git show <branch>:path` read the base, as they do in
+// the checkout, while the candidate is what HEAD and the work tree hold. Unlike Materialize,
+// the copy reads the checkout's objects through an alternates file.
+func (r *Repo) MaterializeOnBase(base, tree, dir string) (*Materialized, error) {
+	if err := checkRev(base); err != nil {
+		return nil, err
+	}
+	commit, err := r.okTrim(nil, "rev-parse", "--verify", "--end-of-options", base+"^{commit}")
+	if err != nil {
+		return nil, err
+	}
+	return r.materialize(tree, dir, commit)
+}
+
+func (r *Repo) materialize(tree, dir, base string) (*Materialized, error) {
 	if err := checkRev(tree); err != nil {
 		return nil, err
 	}
@@ -323,12 +344,34 @@ func (r *Repo) Materialize(tree, dir string) (*Materialized, error) {
 		"GIT_COMMITTER_NAME=Kogen Verification", "GIT_COMMITTER_EMAIL=verification@kogen.invalid",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 	}
-	commit, err := scratch.okTrim(identity, "commit-tree", tree, "-m", "Clean candidate verification")
+	commitArgs := []string{"commit-tree", tree, "-m", "Clean candidate verification"}
+	branch := ""
+	if base != "" {
+		if branch, err = r.headBranch(); err != nil {
+			return nil, err
+		}
+		if err := r.shareObjects(scratch); err != nil {
+			return nil, err
+		}
+		commitArgs = append(commitArgs, "-p", base)
+	}
+	commit, err := scratch.okTrim(identity, commitArgs...)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := scratch.ok(nil, "update-ref", "HEAD", commit); err != nil {
-		return nil, err
+	if base == "" {
+		if _, err := scratch.ok(nil, "update-ref", "HEAD", commit); err != nil {
+			return nil, err
+		}
+	} else {
+		if branch != "" {
+			if _, err := scratch.ok(nil, "update-ref", branch, base); err != nil {
+				return nil, err
+			}
+		}
+		if _, err := scratch.ok(nil, "update-ref", "--no-deref", "HEAD", commit); err != nil {
+			return nil, err
+		}
 	}
 
 	m := &Materialized{Dir: dir, Gitlinks: map[string]string{}, repo: scratch}
@@ -342,6 +385,55 @@ func (r *Repo) Materialize(tree, dir string) (*Materialized, error) {
 		return nil, err
 	}
 	return m, nil
+}
+
+// headBranch is the full name of the branch HEAD is on, or "" when HEAD is detached.
+func (r *Repo) headBranch() (string, error) {
+	res, err := r.exec(r.Dir, nil, nil, nil, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	switch res.Status {
+	case 0:
+		name := strings.TrimSpace(res.Stdout)
+		if !strings.HasPrefix(name, "refs/heads/") {
+			return "", fmt.Errorf("HEAD names %s, not a branch", name)
+		}
+		return name, nil
+	case 1:
+		return "", nil
+	}
+	return "", &CommandError{Args: []string{"symbolic-ref", "--quiet", "HEAD"}, Status: res.Status, Output: strings.TrimSpace(res.Stderr)}
+}
+
+// shareObjects lets dst read r's objects (and honour its shallow boundary) so that r's commits
+// exist in dst.
+func (r *Repo) shareObjects(dst *Repo) error {
+	objects, err := r.okTrim(nil, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	if err != nil {
+		return err
+	}
+	gitDir, err := dst.okTrim(nil, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	info := filepath.Join(gitDir, "objects", "info")
+	if err := os.MkdirAll(info, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(info, "alternates"), []byte(objects+"\n"), 0o644); err != nil {
+		return err
+	}
+	shallow, err := r.okTrim(nil, "rev-parse", "--path-format=absolute", "--git-path", "shallow")
+	if err != nil {
+		return err
+	}
+	if data, err := os.ReadFile(shallow); err == nil {
+		return os.WriteFile(filepath.Join(gitDir, "shallow"), data, 0o644)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 func writeBlob(blobs *blobStream, e TreeEntry, target string) error {

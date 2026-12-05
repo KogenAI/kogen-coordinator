@@ -406,3 +406,45 @@ func TestInputAtDigestsFilesOfChunkBoundaryLengths(t *testing.T) {
 		}
 	}
 }
+
+func TestMaterializeOnBaseKeepsTheBranchAtTheBase(t *testing.T) {
+	f := newFixture(t)
+	f.git(t, "checkout", "-q", "-b", "main")
+	f.write(t, "mix.lock", "old\n")
+	f.git(t, "add", ".")
+	f.git(t, "commit", "-qm", "base")
+	base := strings.TrimSpace(f.git(t, "rev-parse", "HEAD"))
+	f.write(t, "mix.lock", "new\n")
+	f.git(t, "add", ".")
+	tree := strings.TrimSpace(f.git(t, "write-tree"))
+
+	scratch := filepath.Join(t.TempDir(), "copy")
+	// The checkout has moved past the base (a Build that committed): the copy still uses base.
+	f.git(t, "commit", "-qm", "candidate")
+	m := must(f.MaterializeOnBase(base, tree, scratch))
+	s := f.At(scratch)
+	out := func(args ...string) string { return strings.TrimSpace(must(s.OK(args...))) }
+
+	equal(t, "main", out("rev-parse", "refs/heads/main"), base)
+	equal(t, "merge-base HEAD main", out("merge-base", "HEAD", "main"), base)
+	equal(t, "before", must(s.OK("show", out("merge-base", "HEAD", "main")+":mix.lock")), "old\n")
+	equal(t, "after", must(s.OK("show", "HEAD:mix.lock")), "new\n")
+	equal(t, "HEAD tree", out("rev-parse", "HEAD^{tree}"), tree)
+	equal(t, "HEAD parent", out("rev-parse", "HEAD^"), base)
+	if _, err := s.OK("symbolic-ref", "--quiet", "HEAD"); err == nil {
+		t.Fatal("HEAD is on a branch, want detached")
+	}
+	equal(t, "status", must(s.OK("status", "--porcelain")), "")
+	assertMutations(t, m)
+
+	if _, err := f.MaterializeOnBase("", tree, filepath.Join(t.TempDir(), "none")); err == nil {
+		t.Fatal("empty base accepted")
+	}
+
+	// Materialize keeps its one parentless commit.
+	plain := f.At(filepath.Join(t.TempDir(), "plain"))
+	must(f.Materialize(tree, plain.Dir))
+	if _, err := plain.OK("rev-parse", "--verify", "-q", "HEAD^"); err == nil {
+		t.Fatal("Materialize commit has a parent")
+	}
+}
