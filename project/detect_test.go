@@ -53,10 +53,10 @@ func TestDetectGoModules(t *testing.T) {
 		t.Errorf("both modules setup: %v", both.Setup)
 	}
 	want := []Check{
-		{"go-format", `test -z "$(gofmt -l .)"`},
-		{"go-test", "go test ./..."},
-		{"go-vet", "go vet ./..."},
-		{"go-build", "go build -o /dev/null ./..."},
+		{Name: "go-format", Run: `test -z "$(gofmt -l .)"`},
+		{Name: "go-test", Run: "go test ./..."},
+		{Name: "go-vet", Run: "go vet ./..."},
+		{Name: "go-build", Run: "go build -o /dev/null ./..."},
 	}
 	if got := Detect(map[string]string{"go.mod": "m"}, []string{"go.mod"}).Checks; !slices.Equal(got, want) {
 		t.Errorf("root checks %v", got)
@@ -105,7 +105,7 @@ func TestDetectMixWithoutFormatterOrCredo(t *testing.T) {
 	if len(d.Fix) != 0 {
 		t.Errorf("fix %v", d.Fix)
 	}
-	want := []Check{{"compile", "mix compile --warnings-as-errors"}, {"test", "mix test"}}
+	want := []Check{{Name: "compile", Run: "mix compile --warnings-as-errors"}, {Name: "test", Run: "mix test"}}
 	if !slices.Equal(d.Checks, want) || len(d.Protect) != 0 {
 		t.Errorf("got %+v", d)
 	}
@@ -131,7 +131,7 @@ func TestDetectNpmScripts(t *testing.T) {
 	if !slices.Equal(d.Setup, []string{"npm ci --no-audit --no-fund"}) {
 		t.Errorf("setup %v", d.Setup)
 	}
-	if !slices.Equal(d.Checks, []Check{{"lint", "npm run lint"}}) {
+	if !slices.Equal(d.Checks, []Check{{Name: "lint", Run: "npm run lint"}}) {
 		t.Errorf("checks %v", d.Checks)
 	}
 	both := Detect(map[string]string{
@@ -217,16 +217,16 @@ func TestDetectBundler(t *testing.T) {
 		tracked []string
 		want    Detected
 	}{
-		{"rails", map[string]string{"Gemfile": "source 'https://rubygems.org'", "Gemfile.lock": "GEM", "bin/rails": "ruby"}, []string{"Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{{"test", "bin/rails test"}}}},
+		{"rails", map[string]string{"Gemfile": "source 'https://rubygems.org'", "Gemfile.lock": "GEM", "bin/rails": "ruby"}, []string{"Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{{Name: "test", Run: "bin/rails test"}}}},
 		{"no rails", map[string]string{"Gemfile": ""}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}}},
 		{"untracked rails", map[string]string{"Gemfile": "", "bin/rails": ""}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}}},
 		{"missing lock", map[string]string{"Gemfile": ""}, []string{"Gemfile", "bin/rails"}, Detected{}},
 		{"untracked lock", map[string]string{"Gemfile": "", "Gemfile.lock": ""}, []string{"Gemfile", "bin/rails"}, Detected{}},
 		{"untracked gemfile", map[string]string{"Gemfile": "", "Gemfile.lock": ""}, []string{"Gemfile.lock", "bin/rails"}, Detected{}},
 		{"missing gemfile text", nil, []string{"Gemfile", "Gemfile.lock", "bin/rails"}, Detected{}},
-		{"mix", map[string]string{"mix.exs": "", "Gemfile": ""}, []string{"mix.exs", "Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"mix deps.get", "bundle install"}, Checks: []Check{{"compile", "mix compile --warnings-as-errors"}, {"test", "mix test"}, {"bundler-test", "bin/rails test"}}}},
-		{"npm", map[string]string{"package.json": `{"scripts":{"test":"jest"}}`, "Gemfile": ""}, []string{"package.json", "package-lock.json", "Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{npmCI, "bundle install"}, Checks: []Check{{"test", "npm run test"}, {"bundler-test", "bin/rails test"}}}},
-		{"go", map[string]string{"go.mod": "module x", "Gemfile": ""}, []string{"go.mod", "Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"go mod download", "bundle install"}, Checks: []Check{{"go-format", `test -z "$(gofmt -l .)"`}, {"go-test", "go test ./..."}, {"go-vet", "go vet ./..."}, {"go-build", "go build -o /dev/null ./..."}, {"test", "bin/rails test"}}}},
+		{"mix", map[string]string{"mix.exs": "", "Gemfile": ""}, []string{"mix.exs", "Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"mix deps.get", "bundle install"}, Checks: []Check{{Name: "compile", Run: "mix compile --warnings-as-errors"}, {Name: "test", Run: "mix test"}, {Name: "bundler-test", Run: "bin/rails test"}}}},
+		{"npm", map[string]string{"package.json": `{"scripts":{"test":"jest"}}`, "Gemfile": ""}, []string{"package.json", "package-lock.json", "Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{npmCI, "bundle install"}, Checks: []Check{{Name: "test", Run: "npm run test"}, {Name: "bundler-test", Run: "bin/rails test"}}}},
+		{"go", map[string]string{"go.mod": "module x", "Gemfile": ""}, []string{"go.mod", "Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"go mod download", "bundle install"}, Checks: []Check{{Name: "go-format", Run: `test -z "$(gofmt -l .)"`}, {Name: "go-test", Run: "go test ./..."}, {Name: "go-vet", Run: "go vet ./..."}, {Name: "go-build", Run: "go build -o /dev/null ./..."}, {Name: "test", Run: "bin/rails test"}}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -239,8 +239,8 @@ func TestDetectBundler(t *testing.T) {
 }
 
 func TestDetectCargo(t *testing.T) {
-	cargoChecks := []Check{{"cargo-format", "cargo fmt --check"}, {"cargo-build", "cargo build --all-targets"}, {"cargo-test", "cargo test"}}
-	clippy := Check{"cargo-clippy", "cargo clippy --all-targets -- -D warnings"}
+	cargoChecks := []Check{{Name: "cargo-format", Run: "cargo fmt --check"}, {Name: "cargo-build", Run: "cargo build --all-targets"}, {Name: "cargo-test", Run: "cargo test"}}
+	clippy := Check{Name: "cargo-clippy", Run: "cargo clippy --all-targets -- -D warnings"}
 	cargo := map[string]string{"Cargo.toml": "[package]"}
 	cases := []struct {
 		name    string
@@ -259,8 +259,8 @@ func TestDetectCargo(t *testing.T) {
 		{"hidden configs", cargo, []string{"Cargo.toml", ".rustfmt.toml", ".clippy.toml"}, Detected{Setup: []string{"cargo fetch"}, Fix: []string{"cargo fmt"}, Checks: append(slices.Clone(cargoChecks), clippy), Protect: []string{".rustfmt.toml"}}},
 		{"all configs", cargo, []string{".clippy.toml", "clippy.toml", ".rustfmt.toml", "rustfmt.toml", "Cargo.lock", "Cargo.toml"}, Detected{Setup: []string{"cargo fetch --locked"}, Fix: []string{"cargo fmt"}, Checks: append(slices.Clone(cargoChecks), clippy), Protect: []string{"rustfmt.toml", ".rustfmt.toml", "clippy.toml"}}},
 		{"untracked configs", map[string]string{"Cargo.toml": "", "rustfmt.toml": "", "clippy.toml": ""}, []string{"Cargo.toml"}, Detected{Setup: []string{"cargo fetch"}, Fix: []string{"cargo fmt"}, Checks: cargoChecks}},
-		{"go", map[string]string{"go.mod": "module x", "Cargo.toml": ""}, []string{"go.mod", "Cargo.toml", "Cargo.lock"}, Detected{Setup: []string{"go mod download", "cargo fetch --locked"}, Fix: []string{"cargo fmt"}, Checks: append([]Check{{"go-format", `test -z "$(gofmt -l .)"`}, {"go-test", "go test ./..."}, {"go-vet", "go vet ./..."}, {"go-build", "go build -o /dev/null ./..."}}, cargoChecks...)}},
-		{"mix", map[string]string{"mix.exs": "", "Cargo.toml": ""}, []string{"mix.exs", ".formatter.exs", "Cargo.toml", "rustfmt.toml"}, Detected{Setup: []string{"mix deps.get", "cargo fetch"}, Fix: []string{"mix format", "cargo fmt"}, Checks: append([]Check{{"format", "mix format --check-formatted"}, {"compile", "mix compile --warnings-as-errors"}, {"test", "mix test"}}, cargoChecks...), Protect: []string{".formatter.exs", "rustfmt.toml"}}},
+		{"go", map[string]string{"go.mod": "module x", "Cargo.toml": ""}, []string{"go.mod", "Cargo.toml", "Cargo.lock"}, Detected{Setup: []string{"go mod download", "cargo fetch --locked"}, Fix: []string{"cargo fmt"}, Checks: append([]Check{{Name: "go-format", Run: `test -z "$(gofmt -l .)"`}, {Name: "go-test", Run: "go test ./..."}, {Name: "go-vet", Run: "go vet ./..."}, {Name: "go-build", Run: "go build -o /dev/null ./..."}}, cargoChecks...)}},
+		{"mix", map[string]string{"mix.exs": "", "Cargo.toml": ""}, []string{"mix.exs", ".formatter.exs", "Cargo.toml", "rustfmt.toml"}, Detected{Setup: []string{"mix deps.get", "cargo fetch"}, Fix: []string{"mix format", "cargo fmt"}, Checks: append([]Check{{Name: "format", Run: "mix format --check-formatted"}, {Name: "compile", Run: "mix compile --warnings-as-errors"}, {Name: "test", Run: "mix test"}}, cargoChecks...), Protect: []string{".formatter.exs", "rustfmt.toml"}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -273,8 +273,8 @@ func TestDetectCargo(t *testing.T) {
 }
 
 func TestDetectPython(t *testing.T) {
-	test := Check{"python-test", "pytest"}
-	lint := Check{"python-lint", "python -m ruff check ."}
+	test := Check{Name: "python-test", Run: "pytest"}
+	lint := Check{Name: "python-lint", Run: "python -m ruff check ."}
 	editable := []string{"python -m pip install -e ."}
 	reqSetup := []string{"python -m pip install -r requirements.txt"}
 	cases := []struct {
@@ -307,8 +307,8 @@ func TestDetectPython(t *testing.T) {
 		{"pytest.ini alone is not pytest mention", map[string]string{"pyproject.toml": "[project]"}, []string{"pyproject.toml", "pytest.ini"}, Detected{Setup: editable, Protect: []string{"pytest.ini"}}},
 		{"untracked configs", map[string]string{"pyproject.toml": "[tool.pytest]", "ruff.toml": "", "pytest.ini": ""}, []string{"pyproject.toml"}, Detected{Setup: editable, Checks: []Check{test}}},
 		{"configs without a python project", map[string]string{"ruff.toml": "", "pytest.ini": ""}, []string{"ruff.toml", ".ruff.toml", "pytest.ini"}, Detected{}},
-		{"go", map[string]string{"go.mod": "module x", "pyproject.toml": "[tool.pytest]"}, []string{"go.mod", "pyproject.toml"}, Detected{Setup: []string{"go mod download", "python -m pip install -e ."}, Checks: []Check{{"go-format", `test -z "$(gofmt -l .)"`}, {"go-test", "go test ./..."}, {"go-vet", "go vet ./..."}, {"go-build", "go build -o /dev/null ./..."}, test}}},
-		{"cargo before python and gradle after", map[string]string{"Cargo.toml": "", "pyproject.toml": "[tool.pytest]"}, []string{"Cargo.toml", "pyproject.toml", "build.gradle", "pom.xml"}, Detected{Setup: []string{"cargo fetch", "python -m pip install -e ."}, Fix: []string{"cargo fmt"}, Checks: []Check{{"cargo-format", "cargo fmt --check"}, {"cargo-build", "cargo build --all-targets"}, {"cargo-test", "cargo test"}, test, {"gradle-check", "gradle check --console=plain"}, {"maven-verify", "mvn -B -ntp verify"}}}},
+		{"go", map[string]string{"go.mod": "module x", "pyproject.toml": "[tool.pytest]"}, []string{"go.mod", "pyproject.toml"}, Detected{Setup: []string{"go mod download", "python -m pip install -e ."}, Checks: []Check{{Name: "go-format", Run: `test -z "$(gofmt -l .)"`}, {Name: "go-test", Run: "go test ./..."}, {Name: "go-vet", Run: "go vet ./..."}, {Name: "go-build", Run: "go build -o /dev/null ./..."}, test}}},
+		{"cargo before python and gradle after", map[string]string{"Cargo.toml": "", "pyproject.toml": "[tool.pytest]"}, []string{"Cargo.toml", "pyproject.toml", "build.gradle", "pom.xml"}, Detected{Setup: []string{"cargo fetch", "python -m pip install -e ."}, Fix: []string{"cargo fmt"}, Checks: []Check{{Name: "cargo-format", Run: "cargo fmt --check"}, {Name: "cargo-build", Run: "cargo build --all-targets"}, {Name: "cargo-test", Run: "cargo test"}, test, {Name: "gradle-check", Run: "gradle check --console=plain"}, {Name: "maven-verify", Run: "mvn -B -ntp verify"}}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -321,8 +321,8 @@ func TestDetectPython(t *testing.T) {
 }
 
 func TestDetectComposer(t *testing.T) {
-	test := Check{"composer-test", "vendor/bin/phpunit"}
-	stan := Check{"composer-stan", "vendor/bin/phpstan analyse"}
+	test := Check{Name: "composer-test", Run: "vendor/bin/phpunit"}
+	stan := Check{Name: "composer-stan", Run: "vendor/bin/phpstan analyse"}
 	install := []string{"composer install --no-interaction --prefer-dist"}
 	update := []string{"composer update --no-interaction --prefer-dist"}
 	unit := `{"require-dev":{"phpunit/phpunit":"^11"}}`
@@ -346,8 +346,8 @@ func TestDetectComposer(t *testing.T) {
 		{"composer.json without text", nil, []string{"composer.json", "composer.lock", "phpunit.xml"}, Detected{}},
 		{"configs without a composer project", map[string]string{"phpunit.xml": ""}, []string{"phpunit.xml", "phpstan.neon"}, Detected{}},
 		{"nested composer.json", map[string]string{"app/composer.json": unit}, []string{"app/composer.json"}, Detected{}},
-		{"go before composer", map[string]string{"go.mod": "module x", "composer.json": unit}, []string{"go.mod", "composer.json", "composer.lock"}, Detected{Setup: []string{"go mod download", install[0]}, Checks: []Check{{"go-format", `test -z "$(gofmt -l .)"`}, {"go-test", "go test ./..."}, {"go-vet", "go vet ./..."}, {"go-build", "go build -o /dev/null ./..."}, test}}},
-		{"python before composer and gradle after", map[string]string{"pyproject.toml": "[tool.pytest]", "composer.json": unit}, []string{"pyproject.toml", "composer.json", "build.gradle"}, Detected{Setup: []string{"python -m pip install -e .", update[0]}, Checks: []Check{{"python-test", "pytest"}, test, {"gradle-check", "gradle check --console=plain"}}}},
+		{"go before composer", map[string]string{"go.mod": "module x", "composer.json": unit}, []string{"go.mod", "composer.json", "composer.lock"}, Detected{Setup: []string{"go mod download", install[0]}, Checks: []Check{{Name: "go-format", Run: `test -z "$(gofmt -l .)"`}, {Name: "go-test", Run: "go test ./..."}, {Name: "go-vet", Run: "go vet ./..."}, {Name: "go-build", Run: "go build -o /dev/null ./..."}, test}}},
+		{"python before composer and gradle after", map[string]string{"pyproject.toml": "[tool.pytest]", "composer.json": unit}, []string{"pyproject.toml", "composer.json", "build.gradle"}, Detected{Setup: []string{"python -m pip install -e .", update[0]}, Checks: []Check{{Name: "python-test", Run: "pytest"}, test, {Name: "gradle-check", Run: "gradle check --console=plain"}}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -360,8 +360,8 @@ func TestDetectComposer(t *testing.T) {
 }
 
 func TestDetectGradle(t *testing.T) {
-	plain := []Check{{"gradle-check", "gradle check --console=plain"}}
-	wrapped := []Check{{"gradle-check", "./gradlew check --console=plain"}}
+	plain := []Check{{Name: "gradle-check", Run: "gradle check --console=plain"}}
+	wrapped := []Check{{Name: "gradle-check", Run: "./gradlew check --console=plain"}}
 	cases := []struct {
 		name    string
 		files   map[string]string
@@ -380,8 +380,8 @@ func TestDetectGradle(t *testing.T) {
 		{"untracked manifest", map[string]string{"build.gradle": ""}, nil, Detected{}},
 		{"wrapper without manifest", nil, []string{"gradlew", "gradle.properties", "gradle/wrapper/gradle-wrapper.properties"}, Detected{}},
 		{"nested manifest", map[string]string{"sub/build.gradle": ""}, []string{"sub/build.gradle", "sub/settings.gradle.kts"}, Detected{}},
-		{"maven", nil, []string{"build.gradle", "pom.xml", "mvnw", "gradlew"}, Detected{Checks: []Check{wrapped[0], {"maven-verify", "./mvnw -B -ntp verify"}}, Protect: []string{"gradlew", "mvnw"}}},
-		{"go", map[string]string{"go.mod": "module x"}, []string{"go.mod", "build.gradle"}, Detected{Setup: []string{"go mod download"}, Checks: []Check{{"go-format", `test -z "$(gofmt -l .)"`}, {"go-test", "go test ./..."}, {"go-vet", "go vet ./..."}, {"go-build", "go build -o /dev/null ./..."}, plain[0]}}},
+		{"maven", nil, []string{"build.gradle", "pom.xml", "mvnw", "gradlew"}, Detected{Checks: []Check{wrapped[0], {Name: "maven-verify", Run: "./mvnw -B -ntp verify"}}, Protect: []string{"gradlew", "mvnw"}}},
+		{"go", map[string]string{"go.mod": "module x"}, []string{"go.mod", "build.gradle"}, Detected{Setup: []string{"go mod download"}, Checks: []Check{{Name: "go-format", Run: `test -z "$(gofmt -l .)"`}, {Name: "go-test", Run: "go test ./..."}, {Name: "go-vet", Run: "go vet ./..."}, {Name: "go-build", Run: "go build -o /dev/null ./..."}, plain[0]}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -394,8 +394,8 @@ func TestDetectGradle(t *testing.T) {
 }
 
 func TestDetectMaven(t *testing.T) {
-	plain := []Check{{"maven-verify", "mvn -B -ntp verify"}}
-	wrapped := []Check{{"maven-verify", "./mvnw -B -ntp verify"}}
+	plain := []Check{{Name: "maven-verify", Run: "mvn -B -ntp verify"}}
+	wrapped := []Check{{Name: "maven-verify", Run: "./mvnw -B -ntp verify"}}
 	cases := []struct {
 		name    string
 		files   map[string]string
@@ -412,7 +412,7 @@ func TestDetectMaven(t *testing.T) {
 		{"untracked manifest", map[string]string{"pom.xml": "<project/>"}, nil, Detected{}},
 		{"wrapper without manifest", nil, []string{"mvnw", ".mvn/wrapper/maven-wrapper.properties"}, Detected{}},
 		{"nested manifest", map[string]string{"sub/pom.xml": ""}, []string{"sub/pom.xml"}, Detected{}},
-		{"go", map[string]string{"go.mod": "module x", "pom.xml": ""}, []string{"go.mod", "pom.xml"}, Detected{Setup: []string{"go mod download"}, Checks: []Check{{"go-format", `test -z "$(gofmt -l .)"`}, {"go-test", "go test ./..."}, {"go-vet", "go vet ./..."}, {"go-build", "go build -o /dev/null ./..."}, plain[0]}}},
+		{"go", map[string]string{"go.mod": "module x", "pom.xml": ""}, []string{"go.mod", "pom.xml"}, Detected{Setup: []string{"go mod download"}, Checks: []Check{{Name: "go-format", Run: `test -z "$(gofmt -l .)"`}, {Name: "go-test", Run: "go test ./..."}, {Name: "go-vet", Run: "go vet ./..."}, {Name: "go-build", Run: "go build -o /dev/null ./..."}, plain[0]}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -446,7 +446,7 @@ func TestDetectPackageManagers(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := Detect(files, c.tracked)
-			want := Detected{Setup: c.setup, Checks: []Check{{"test", c.manager + " run test"}, {"lint", c.manager + " run lint"}, {"typecheck", c.manager + " run typecheck"}, {"check", c.manager + " run check"}}}
+			want := Detected{Setup: c.setup, Checks: []Check{{Name: "test", Run: c.manager + " run test"}, {Name: "lint", Run: c.manager + " run lint"}, {Name: "typecheck", Run: c.manager + " run typecheck"}, {Name: "check", Run: c.manager + " run check"}}}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("got %+v, want %+v", got, want)
 			}
@@ -467,12 +467,12 @@ func TestDetectAlternativeManagerScriptsAndRunner(t *testing.T) {
 		t.Run(c.manager, func(t *testing.T) {
 			pkg := `{"scripts":{"test":"echo \"Error: no test specified\" && exit 1","lint":"eslint ."},"devDependencies":{"@cucumber/cucumber":"*"}}`
 			got := Detect(map[string]string{"package.json": pkg}, []string{c.lock, "features/step_definitions/a.js"})
-			want := Detected{Setup: []string{c.manager + " install --frozen-lockfile"}, Checks: []Check{{"lint", c.manager + " run lint"}}, Runner: "features/step_definitions"}
+			want := Detected{Setup: []string{c.manager + " install --frozen-lockfile"}, Checks: []Check{{Name: "lint", Run: c.manager + " run lint"}}, Runner: "features/step_definitions"}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("got %+v, want %+v", got, want)
 			}
 			got = Detect(map[string]string{"mix.exs": "", "package.json": `{"scripts":{"test":"jest","lint":"eslint ."}}`}, []string{c.lock})
-			want = Detected{Setup: []string{"mix deps.get", c.manager + " install --frozen-lockfile"}, Checks: []Check{{"compile", "mix compile --warnings-as-errors"}, {"test", "mix test"}, {"npm-test", c.manager + " run test"}, {"lint", c.manager + " run lint"}}}
+			want = Detected{Setup: []string{"mix deps.get", c.manager + " install --frozen-lockfile"}, Checks: []Check{{Name: "compile", Run: "mix compile --warnings-as-errors"}, {Name: "test", Run: "mix test"}, {Name: "npm-test", Run: c.manager + " run test"}, {Name: "lint", Run: c.manager + " run lint"}}}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("got %+v, want %+v", got, want)
 			}

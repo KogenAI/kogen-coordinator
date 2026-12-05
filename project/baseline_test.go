@@ -10,7 +10,7 @@ import (
 )
 
 func TestRunCheckBaselineRecordsTimings(t *testing.T) {
-	checks := []Check{{"a", "cmd a"}, {"b", "cmd b"}, {"c", "cmd c"}}
+	checks := []Check{{Name: "a", Run: "cmd a"}, {Name: "b", Run: "cmd b"}, {Name: "c", Run: "cmd c"}}
 	results := map[string]struct {
 		status int
 		out    string
@@ -97,7 +97,7 @@ func TestRunCheckBaselineStopsWhenContextEnds(t *testing.T) {
 				}
 				return 0, "ok", nil
 			}
-			rec, err := RunCheckBaseline(ctx, []Check{{"fast", "true"}, {"slow", "sleep 5"}, {"never", "true"}}, run)
+			rec, err := RunCheckBaseline(ctx, []Check{{Name: "fast", Run: "true"}, {Name: "slow", Run: "sleep 5"}, {Name: "never", Run: "true"}}, run)
 			var stop *BaselineStop
 			if !errors.As(err, &stop) || err == tc.want || !errors.Is(err, tc.want) {
 				t.Fatalf("err %#v", err)
@@ -128,7 +128,7 @@ func TestRunCheckBaselineRunnerErrorWhileLive(t *testing.T) {
 		}
 		return 0, "ok", nil
 	}
-	rec, err := RunCheckBaseline(context.Background(), []Check{{"a", "a"}, {"b", "b"}, {"c", "c"}}, run)
+	rec, err := RunCheckBaseline(context.Background(), []Check{{Name: "a", Run: "a"}, {Name: "b", Run: "b"}, {Name: "c", Run: "c"}}, run)
 	if err != boom {
 		t.Fatalf("err %v", err)
 	}

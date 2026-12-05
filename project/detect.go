@@ -55,7 +55,7 @@ func detectGradle(d *Detected, tracked []string) {
 	if slices.Contains(tracked, "gradlew") {
 		run = "./gradlew check --console=plain"
 	}
-	d.Checks = append(d.Checks, Check{"gradle-check", run})
+	d.Checks = append(d.Checks, Check{Name: "gradle-check", Run: run})
 	for _, protected := range []string{"gradlew", "gradle/wrapper/gradle-wrapper.properties", "gradle.properties"} {
 		if slices.Contains(tracked, protected) {
 			d.Protect = append(d.Protect, protected)
@@ -72,7 +72,7 @@ func detectMaven(d *Detected, tracked []string) {
 	if slices.Contains(tracked, "mvnw") {
 		run = "./mvnw -B -ntp verify"
 	}
-	d.Checks = append(d.Checks, Check{"maven-verify", run})
+	d.Checks = append(d.Checks, Check{Name: "maven-verify", Run: run})
 	for _, protected := range []string{"mvnw", ".mvn/wrapper/maven-wrapper.properties"} {
 		if slices.Contains(tracked, protected) {
 			d.Protect = append(d.Protect, protected)
@@ -86,11 +86,11 @@ func detectMix(d *Detected, mix string, tracked []string) {
 	d.Setup = append(d.Setup, "mix deps.get")
 	if formatter {
 		d.Fix = append(d.Fix, "mix format")
-		d.Checks = append(d.Checks, Check{"format", "mix format --check-formatted"})
+		d.Checks = append(d.Checks, Check{Name: "format", Run: "mix format --check-formatted"})
 	}
-	d.Checks = append(d.Checks, Check{"compile", "mix compile --warnings-as-errors"}, Check{"test", "mix test"})
+	d.Checks = append(d.Checks, Check{Name: "compile", Run: "mix compile --warnings-as-errors"}, Check{Name: "test", Run: "mix test"})
 	if credo {
-		d.Checks = append(d.Checks, Check{"credo", "mix credo --strict"})
+		d.Checks = append(d.Checks, Check{Name: "credo", Run: "mix credo --strict"})
 	}
 	if formatter {
 		d.Protect = append(d.Protect, ".formatter.exs")
@@ -141,7 +141,7 @@ func detectNpm(d *Detected, pkg map[string]any, tracked []string) {
 		if slices.ContainsFunc(d.Checks, func(c Check) bool { return c.Name == script }) {
 			name = "npm-" + script
 		}
-		d.Checks = append(d.Checks, Check{name, manager + " run " + script})
+		d.Checks = append(d.Checks, Check{Name: name, Run: manager + " run " + script})
 	}
 	_, prod := objectAt(pkg, "dependencies")["@cucumber/cucumber"]
 	_, dev := objectAt(pkg, "devDependencies")["@cucumber/cucumber"]
@@ -183,10 +183,10 @@ func detectGo(d *Detected, files map[string]string, tracked []string) {
 		}
 		d.Setup = append(d.Setup, command("go mod download"))
 		d.Checks = append(d.Checks,
-			Check{prefix + "-format", command(`test -z "$(gofmt -l .)"`)},
-			Check{prefix + "-test", command("go test ./...")},
-			Check{prefix + "-vet", command("go vet ./...")},
-			Check{prefix + "-build", command("go build -o /dev/null ./...")},
+			Check{Name: prefix + "-format", Run: command(`test -z "$(gofmt -l .)"`)},
+			Check{Name: prefix + "-test", Run: command("go test ./...")},
+			Check{Name: prefix + "-vet", Run: command("go vet ./...")},
+			Check{Name: prefix + "-build", Run: command("go build -o /dev/null ./...")},
 		)
 	}
 }
@@ -201,7 +201,7 @@ func detectBundler(d *Detected, files map[string]string, tracked []string) {
 		if slices.ContainsFunc(d.Checks, func(c Check) bool { return c.Name == name }) {
 			name = "bundler-test"
 		}
-		d.Checks = append(d.Checks, Check{name, "bin/rails test"})
+		d.Checks = append(d.Checks, Check{Name: name, Run: "bin/rails test"})
 	}
 }
 
@@ -218,12 +218,12 @@ func detectCargo(d *Detected, files map[string]string, tracked []string) {
 	}
 	d.Fix = append(d.Fix, "cargo fmt")
 	d.Checks = append(d.Checks,
-		Check{"cargo-format", "cargo fmt --check"},
-		Check{"cargo-build", "cargo build --all-targets"},
-		Check{"cargo-test", "cargo test"},
+		Check{Name: "cargo-format", Run: "cargo fmt --check"},
+		Check{Name: "cargo-build", Run: "cargo build --all-targets"},
+		Check{Name: "cargo-test", Run: "cargo test"},
 	)
 	if slices.Contains(tracked, "clippy.toml") || slices.Contains(tracked, ".clippy.toml") {
-		d.Checks = append(d.Checks, Check{"cargo-clippy", "cargo clippy --all-targets -- -D warnings"})
+		d.Checks = append(d.Checks, Check{Name: "cargo-clippy", Run: "cargo clippy --all-targets -- -D warnings"})
 	}
 	for _, protected := range []string{"rustfmt.toml", ".rustfmt.toml", "clippy.toml"} {
 		if slices.Contains(tracked, protected) {
@@ -249,10 +249,10 @@ func detectPython(d *Detected, files map[string]string, tracked []string) {
 		d.Setup = append(d.Setup, "python -m pip install -e .")
 	}
 	if (pyproject && strings.Contains(files["pyproject.toml"], "pytest")) || (requirements && strings.Contains(files["requirements.txt"], "pytest")) {
-		d.Checks = append(d.Checks, Check{"python-test", "pytest"})
+		d.Checks = append(d.Checks, Check{Name: "python-test", Run: "pytest"})
 	}
 	if (pyproject && strings.Contains(files["pyproject.toml"], "[tool.ruff")) || slices.Contains(tracked, "ruff.toml") || slices.Contains(tracked, ".ruff.toml") {
-		d.Checks = append(d.Checks, Check{"python-lint", "python -m ruff check ."})
+		d.Checks = append(d.Checks, Check{Name: "python-lint", Run: "python -m ruff check ."})
 	}
 	for _, protected := range []string{"ruff.toml", ".ruff.toml", "pytest.ini"} {
 		if slices.Contains(tracked, protected) {
@@ -275,10 +275,10 @@ func detectComposer(d *Detected, files map[string]string, tracked []string) {
 		d.Setup = append(d.Setup, "composer update --no-interaction --prefer-dist")
 	}
 	if strings.Contains(manifest, "phpunit/phpunit") {
-		d.Checks = append(d.Checks, Check{"composer-test", "vendor/bin/phpunit"})
+		d.Checks = append(d.Checks, Check{Name: "composer-test", Run: "vendor/bin/phpunit"})
 	}
 	if strings.Contains(manifest, "phpstan/phpstan") {
-		d.Checks = append(d.Checks, Check{"composer-stan", "vendor/bin/phpstan analyse"})
+		d.Checks = append(d.Checks, Check{Name: "composer-stan", Run: "vendor/bin/phpstan analyse"})
 	}
 	for _, protected := range []string{"phpunit.xml", "phpunit.xml.dist", "phpstan.neon", "phpstan.neon.dist"} {
 		if slices.Contains(tracked, protected) {

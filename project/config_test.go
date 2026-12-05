@@ -69,8 +69,8 @@ func TestRenderConfigBlockCollectionsAndLongValues(t *testing.T) {
 		Setup: []string{"mix deps.get", "npm ci --no-audit --no-fund"},
 		Fix:   []string{"mix format"},
 		Checks: []Check{
-			{"format", "mix format --check-formatted && npx prettier --check '**/*.{js,css,json,yaml}'"},
-			{"test", `mix test && printf '%s\n' 'checks passed'`},
+			{Name: "format", Run: "mix format --check-formatted && npx prettier --check '**/*.{js,css,json,yaml}'"},
+			{Name: "test", Run: `mix test && printf '%s\n' 'checks passed'`},
 		},
 		Protect: []string{".formatter.exs", "config/checks/very-long-path-to-project-formatting-configuration.yaml"},
 		Acceptance: &Acceptance{
@@ -153,7 +153,7 @@ protect: []          # check configuration the Build must not change, e.g. .cred
 func TestRenderConfigQuoting(t *testing.T) {
 	text := RenderConfig(&Config{
 		Setup:      []string{"it's"},
-		Checks:     []Check{{"a", "echo 'q'"}},
+		Checks:     []Check{{Name: "a", Run: "echo 'q'"}},
 		Protect:    []string{"a'b"},
 		Acceptance: &Acceptance{Run: "x", StepsDir: "s"},
 	})
@@ -181,7 +181,7 @@ protect: [".credo.exs", "config/**/*.yaml"]
 	if !slices.Equal(cfg.Setup, []string{"mix deps.get", "npm ci"}) || !slices.Equal(cfg.Fix, []string{"mix format"}) {
 		t.Errorf("setup/fix %v %v", cfg.Setup, cfg.Fix)
 	}
-	if !slices.Equal(cfg.Checks, []Check{{"test", "mix test"}, {"lint", "mix credo"}}) {
+	if !slices.Equal(cfg.Checks, []Check{{Name: "test", Run: "mix test"}, {Name: "lint", Run: "mix credo"}}) {
 		t.Errorf("checks %v", cfg.Checks)
 	}
 	if *cfg.Acceptance != (Acceptance{Run: "npx cucumber --format message:$KOGEN_ACCEPTANCE_REPORT", StepsDir: "features/steps"}) {
@@ -252,7 +252,7 @@ func TestParseConfigRefusesModelsKey(t *testing.T) {
 
 func TestReadableConfigDoesNotApplyModelsKey(t *testing.T) {
 	cfg := ReadableConfig("version: 1\ncommands:\n  checks:\n    - name: unit\n      run: u\nprotect:\n  - keep\nmodels:\n  build: {model: x, effort: low}\n")
-	if !slices.Equal(cfg.Checks, []Check{{"unit", "u"}}) || !slices.Equal(cfg.Protect, []string{"keep"}) {
+	if !slices.Equal(cfg.Checks, []Check{{Name: "unit", Run: "u"}}) || !slices.Equal(cfg.Protect, []string{"keep"}) {
 		t.Errorf("readable remainder lost: %+v", cfg)
 	}
 	if !maps.Equal(cfg.Models, DefaultModels()) {
@@ -263,7 +263,7 @@ func TestReadableConfigDoesNotApplyModelsKey(t *testing.T) {
 func TestParseConfigPlainScalarKeepsComma(t *testing.T) {
 	// ExUnit: SET-8: a plain command scalar keeps its comma and shell arguments
 	cfg := mustParse(t, "version: 1\ncommands:\n  checks:\n    - name: test\n      run: python3 -c \"print(1, 2)\"\n")
-	if !slices.Equal(cfg.Checks, []Check{{"test", `python3 -c "print(1, 2)"`}}) {
+	if !slices.Equal(cfg.Checks, []Check{{Name: "test", Run: `python3 -c "print(1, 2)"`}}) {
 		t.Errorf("checks %v", cfg.Checks)
 	}
 }
@@ -298,6 +298,9 @@ func TestParseConfigInvalidNamesFileAndLine(t *testing.T) {
 		{"acceptance run boolean", "version: 1\ncommands:\n  acceptance:\n    run: true\n", 4, "commands.acceptance.run must be a string or null"},
 		{"check run boolean", "version: 1\ncommands:\n  checks:\n    - name: test\n      run: true\n", 4, "a check needs a name and a run string"},
 		{"check run empty", "version: 1\ncommands:\n  checks:\n    - name: test\n      run: ''\n", 4, "check test run must not be empty"},
+		{"check affected empty", "version: 1\ncommands:\n  checks:\n    - name: test\n      run: mix test\n      affected: ''\n", 4, "check test affected must not be empty"},
+		{"check affected boolean", "version: 1\ncommands:\n  checks:\n    - name: test\n      run: mix test\n      affected: true\n", 4, "check test needs a affected string"},
+		{"check affected null", "version: 1\ncommands:\n  checks:\n    - name: test\n      run: mix test\n      affected:\n", 4, "check test needs a affected string"},
 		{"checks null", "version: 1\ncommands:\n  checks: null\n", 3, "commands.checks must be a list"},
 		{"setup null", "version: 1\ncommands:\n  setup: null\n", 3, "commands.setup must be a list"},
 		{"protect null", "version: 1\nprotect: null\n", 2, "protect must be a list"},
@@ -901,7 +904,7 @@ func TestLoadConfigLocalChecksReplaceCommandsByName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Check{{"format", "nice fmt"}, {"compile", "build"}, {"vet", "nice vet"}}
+	want := []Check{{Name: "format", Run: "nice fmt"}, {Name: "compile", Run: "build"}, {Name: "vet", Run: "nice vet"}}
 	if !reflect.DeepEqual(cfg.Checks, want) {
 		t.Errorf("Checks = %+v, want %+v", cfg.Checks, want)
 	}
@@ -919,7 +922,7 @@ func TestLoadConfigLocalChecksReplaceCommandsByName(t *testing.T) {
 	}
 	empty := localRoot(t, "", "checks: []\n")
 	cfg, err = LoadConfig(empty)
-	if err != nil || !reflect.DeepEqual(cfg.Checks, []Check{{"format", "fmt"}, {"compile", "build"}, {"vet", "vet"}}) {
+	if err != nil || !reflect.DeepEqual(cfg.Checks, []Check{{Name: "format", Run: "fmt"}, {Name: "compile", Run: "build"}, {Name: "vet", Run: "vet"}}) {
 		t.Errorf("empty list: %+v, %v", cfg, err)
 	}
 }
@@ -1014,5 +1017,61 @@ func TestDefaultModelsNameAProviderKogenLoopAccepts(t *testing.T) {
 		} else if _, ok := provider.Lookup(r.Provider); !ok {
 			t.Errorf("DefaultModels[%q] provider %q is unknown to kogen-loop", role, r.Provider)
 		}
+	}
+}
+
+func TestParseConfigAffectedCheck(t *testing.T) {
+	cfg := mustParse(t, "version: 1\ncommands:\n  checks:\n    - name: unit\n      run: go test ./...\n      affected: go test ./pkg/...\n    - name: lint\n      run: go vet ./...\n")
+	want := []Check{{Name: "unit", Run: "go test ./...", Affected: "go test ./pkg/..."}, {Name: "lint", Run: "go vet ./..."}}
+	if !slices.Equal(cfg.Checks, want) {
+		t.Fatalf("checks %+v, want %+v", cfg.Checks, want)
+	}
+	// Affected is data, not a command Kogen lists among the commands it runs in a pass.
+	for _, n := range cfg.NamedCommands() {
+		if n.Run == "go test ./pkg/..." {
+			t.Errorf("affected command listed as %q", n.Name)
+		}
+	}
+	again := mustParse(t, RenderConfig(cfg))
+	if !slices.Equal(again.Checks, want) {
+		t.Errorf("rendered checks %+v, want %+v", again.Checks, want)
+	}
+}
+
+func TestLocalChecksKeepAffectedAndRefuseIt(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(ConfigPath, "version: 1\ncommands:\n  checks:\n    - name: unit\n      run: go test ./...\n      affected: go test ./pkg/...\n")
+	write(LocalChecksPath, "checks:\n  - name: unit\n    run: go test -short ./...\n")
+	cfg, err := LoadConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Check{{Name: "unit", Run: "go test -short ./...", Affected: "go test ./pkg/..."}}; !slices.Equal(cfg.Checks, want) {
+		t.Errorf("checks %+v, want %+v", cfg.Checks, want)
+	}
+	write(LocalChecksPath, "checks:\n  - name: unit\n    run: go test -short ./...\n    affected: true\n")
+	if _, err := LoadConfig(root); err == nil {
+		t.Error("a affected key in the host-local checks file loaded")
+	}
+}
+
+func TestCheckJSONOmitsAnEmptyAffectedCommand(t *testing.T) {
+	// A Build checkpoints Config as JSON and compares checkpoints byte for byte.
+	b, err := json.Marshal([]Check{{Name: "unit", Run: "u"}, {Name: "lint", Run: "l", Affected: "s"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"Name":"unit","Run":"u"},{"Name":"lint","Run":"l","Affected":"s"}]`; string(b) != want {
+		t.Errorf("checks JSON %s, want %s", b, want)
 	}
 }

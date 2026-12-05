@@ -251,7 +251,7 @@ func TestRenderMatchesElixir(t *testing.T) {
 	for i, c := range g.Render {
 		cfg := &Config{Setup: c.Input.Setup, Fix: c.Input.Fix, Protect: c.Input.Protect}
 		for _, ch := range c.Input.Checks {
-			cfg.Checks = append(cfg.Checks, Check{ch[0], ch[1]})
+			cfg.Checks = append(cfg.Checks, Check{Name: ch[0], Run: ch[1]})
 		}
 		if a := c.Input.Acceptance; a != nil {
 			cfg.Acceptance = &Acceptance{a[0], a[1]}

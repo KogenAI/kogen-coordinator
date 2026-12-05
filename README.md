@@ -60,7 +60,9 @@ files the roles are the team file's over the defaults; without the team file the
   the team and the local file. Each role a file names replaces the whole role of the files before
   it, so no earlier provider survives; a role no file names keeps the default.
 - Checks: a root `checks:` list of `{name, run}`. Each entry's `run` replaces the `Run` of the
-  committed check with that name. `Config.Checks` keeps the committed names in the committed
+  committed check with that name. A committed check may also carry an optional `affected:` command
+  (`Check.Affected`, a non-empty string like `run`): the local file never sets it, and an override of
+  `run` keeps it. `Config.Checks` keeps the committed names in the committed
   order, whatever the local order; a committed check the file does not name keeps its command,
   and `checks: []` changes nothing. A name not in `.kogen/project.yaml`, or used twice, is an
   error. Setup, fix, acceptance and protect are never overridden.

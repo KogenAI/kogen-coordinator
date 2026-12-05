@@ -1238,7 +1238,7 @@ func TestConfigDigestCoversOnlyCurrentFields(t *testing.T) {
 		return &Config{
 			Setup:      []string{"s"},
 			Fix:        []string{"f"},
-			Checks:     []Check{{"c", "run"}},
+			Checks:     []Check{{Name: "c", Run: "run"}},
 			Acceptance: &Acceptance{Run: "a", StepsDir: "d"},
 			Protect:    []string{"p"},
 			Models:     DefaultModels(),
@@ -1251,7 +1251,7 @@ func TestConfigDigestCoversOnlyCurrentFields(t *testing.T) {
 	for name, change := range map[string]func(*Config){
 		"setup":      func(c *Config) { c.Setup = []string{"s2"} },
 		"fix":        func(c *Config) { c.Fix = []string{"f2"} },
-		"checks":     func(c *Config) { c.Checks = []Check{{"c", "run2"}} },
+		"checks":     func(c *Config) { c.Checks = []Check{{Name: "c", Run: "run2"}} },
 		"acceptance": func(c *Config) { c.Acceptance.Run = "a2" },
 		"steps_dir":  func(c *Config) { c.Acceptance.StepsDir = "d2" },
 		"protect":    func(c *Config) { c.Protect = []string{"p2"} },

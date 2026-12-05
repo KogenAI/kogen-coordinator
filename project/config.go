@@ -53,8 +53,14 @@ const (
 // provider-backed builder.
 func (r Role) External() bool { return r.Executor != "" && r.Executor != ExecutorNative }
 
-// Check is a project check: a unique lowercase name and its command.
-type Check struct{ Name, Run string }
+// Check is a project check: a unique lowercase name and its command. Affected is the optional
+// command (the `affected:` key of the check) a Build runs first after a builder round, as the
+// cheap part of the check; it never replaces Run, which stays the whole gate. It is omitted from JSON
+// when empty so existing checkpoints keep their bytes.
+type Check struct {
+	Name, Run string
+	Affected  string `json:",omitempty"`
+}
 
 // Acceptance is the acceptance command and the folder shaping writes step files to
 // (`commands.acceptance`). Either may be empty while it is not configured.
@@ -403,7 +409,7 @@ func (v *validator) checks(node *yamlNode) []Check {
 		}
 		unknown := false
 		for _, p := range item.pairs {
-			if p.key != "name" && p.key != "run" {
+			if p.key != "name" && p.key != "run" && p.key != "affected" {
 				v.add(p.line, "unknown key "+p.key)
 				unknown = true
 			}
@@ -413,11 +419,14 @@ func (v *validator) checks(node *yamlNode) []Check {
 		}
 		name, okName := stringAt(item.pairs, "name")
 		run, okRun := stringAt(item.pairs, "run")
+		affected, affectedProblem := affectedAt(item.pairs, name)
 		switch {
 		case !okName || !okRun:
 			v.add(item.line, "a check needs a name and a run string")
 		case run == "":
 			v.add(item.line, "check "+name+" run must not be empty")
+		case affectedProblem != "":
+			v.add(item.line, affectedProblem)
 		case name == "acceptance" || name == "model":
 			v.add(item.line, "check name "+name+" is reserved")
 		case !checkNameRe.MatchString(name):
@@ -425,10 +434,29 @@ func (v *validator) checks(node *yamlNode) []Check {
 		case hasCheck(list, name):
 			v.add(item.line, "check name "+name+" is used twice")
 		default:
-			list = append(list, Check{name, run})
+			list = append(list, Check{Name: name, Run: run, Affected: affected})
 		}
 	}
 	return list
+}
+
+// affectedAt is the optional affected command of a check mapping: absent is "", and a present one
+// must be a string that is not empty, like run; problem says what is wrong otherwise.
+func affectedAt(pairs []yamlPair, name string) (affected, problem string) {
+	for _, p := range pairs {
+		if p.key != "affected" {
+			continue
+		}
+		s, ok := stringAt(pairs, "affected")
+		switch {
+		case !ok:
+			return "", "check " + name + " needs a affected string"
+		case s == "":
+			return "", "check " + name + " affected must not be empty"
+		}
+		return s, ""
+	}
+	return "", ""
 }
 
 func hasCheck(list []Check, name string) bool {
