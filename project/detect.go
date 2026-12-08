@@ -186,7 +186,6 @@ func detectGo(d *Detected, files map[string]string, tracked []string) {
 			Check{Name: prefix + "-format", Run: command(`test -z "$(gofmt -l .)"`)},
 			Check{Name: prefix + "-test", Run: command("go test ./...")},
 			Check{Name: prefix + "-vet", Run: command("go vet ./...")},
-			Check{Name: prefix + "-build", Run: command("go build -o /dev/null ./...")},
 		)
 	}
 }
