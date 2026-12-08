@@ -145,6 +145,8 @@ func TestDetectNpmEdgeCases(t *testing.T) {
 		want      []string
 	}{
 		{"all four scripts in order", pkgJSON(t, map[string]any{"scripts": map[string]any{"check": "c", "typecheck": "t", "lint": "l", "test": "x"}}), []string{"test", "lint", "typecheck", "check"}},
+		{"typecheck and check share a body", pkgJSON(t, map[string]any{"scripts": map[string]any{"typecheck": "tsc --noEmit", "check": "tsc --noEmit"}}), []string{"typecheck"}},
+		{"bodies equal after trimming keep the first", pkgJSON(t, map[string]any{"scripts": map[string]any{"test": "vitest run", "lint": " vitest run\n", "check": "vitest run"}}), []string{"test"}},
 		{"placeholder with spaces", pkgJSON(t, map[string]any{"scripts": map[string]any{"test": `  echo "Error: no test specified" && exit 1  `}}), nil},
 		{"scripts not an object", `{"scripts": "nope"}`, nil},
 		{"script not a string", `{"scripts": {"test": 1, "lint": null}}`, nil},

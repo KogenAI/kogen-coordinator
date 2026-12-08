@@ -132,11 +132,14 @@ func detectNpm(d *Detected, pkg map[string]any, tracked []string) {
 		d.Setup = append(d.Setup, "pnpm install --frozen-lockfile")
 	}
 	scripts := objectAt(pkg, "scripts")
+	var added []string
 	for _, script := range npmScripts {
 		body, ok := scripts[script].(string)
-		if !ok || strings.TrimSpace(body) == npmPlaceholder {
+		body = strings.TrimSpace(body)
+		if !ok || body == npmPlaceholder || slices.Contains(added, body) {
 			continue
 		}
+		added = append(added, body)
 		name := script
 		if slices.ContainsFunc(d.Checks, func(c Check) bool { return c.Name == script }) {
 			name = "npm-" + script
