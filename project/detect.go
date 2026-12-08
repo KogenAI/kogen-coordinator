@@ -185,6 +185,7 @@ func detectGo(d *Detected, files map[string]string, tracked []string) {
 			}
 		}
 		d.Setup = append(d.Setup, command("go mod download"))
+		d.Fix = append(d.Fix, command("gofmt -w ."))
 		d.Checks = append(d.Checks,
 			Check{Name: prefix + "-format", Run: command(`test -z "$(gofmt -l .)"`)},
 			Check{Name: prefix + "-test", Run: command("go test ./...")},

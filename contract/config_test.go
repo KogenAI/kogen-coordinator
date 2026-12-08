@@ -305,7 +305,7 @@ func TestDetectAndAcceptanceCommand(t *testing.T) {
 		"package.json": `{"scripts":{"test":"jest","lint":"eslint ."},"devDependencies":{"@cucumber/cucumber":"1"}}`,
 	}, []string{"go.mod", "package.json", "package-lock.json", "features/step_definitions/a.js"})
 	equalList(t, "Setup", d.Setup, []string{"npm ci --no-audit --no-fund", "go mod download"})
-	equalList(t, "Fix", d.Fix, nil)
+	equalList(t, "Fix", d.Fix, []string{"gofmt -w ."})
 	equalList(t, "Protect", d.Protect, nil)
 	equal(t, "Runner", d.Runner, "features/step_definitions")
 	var names []string
