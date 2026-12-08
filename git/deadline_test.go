@@ -31,6 +31,7 @@ hang() {
   exit 0
 }
 for a in "$@"; do
+  if [ "$a" = warm ]; then exit 0; fi
   if [ "$a" = --list-cmds=builtins ]; then exec "$REAL_GIT" "$@"; fi
 done
 case "$FAKE_MODE" in
@@ -42,6 +43,23 @@ esac
 exec "$REAL_GIT" "$@"
 `
 
+// warmExec runs the executable at path once with the argument "warm", so the host's
+// first-run scan of a freshly written file (seconds on macOS) is not charged to a
+// command that runs under a short test bound. Scripts exit at once when given "warm".
+func warmExec(t *testing.T, path string) {
+	t.Helper()
+	if err := exec.Command(path, "warm").Run(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// warmedHook writes a hook that exits at once when run with "warm" and warms it.
+func warmedHook(t *testing.T, f *fixture, name, script string) {
+	t.Helper()
+	f.hook(t, name, "[ \"$1\" = warm ] && exit 0\n"+script)
+	warmExec(t, filepath.Join(f.Hooks, name))
+}
+
 // fakeGit is a fixture whose Repo finds the fake git first on PATH in the given mode.
 func fakeGit(t *testing.T, mode string) (f *fixture, pids string) {
 	t.Helper()
@@ -51,6 +69,7 @@ func fakeGit(t *testing.T, mode string) (f *fixture, pids string) {
 		t.Fatal(err)
 	}
 	pids = filepath.Join(t.TempDir(), "pids")
+	warmExec(t, filepath.Join(bin, "git"))
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +213,7 @@ func TestRunnerReturnsTheCompleteOutputOfASlowCommand(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	warmExec(t, filepath.Join(dir, "git"))
 	res, err := New(f.Dir, append(append([]string(nil), f.Env...), "PATH="+dir+":"+os.Getenv("PATH"))).Run("status")
 	if err != nil {
 		t.Fatal(err)
@@ -243,7 +263,7 @@ func TestOpenReportsADiscoveryTimeout(t *testing.T) {
 
 func TestCommitUsesTheCommitBound(t *testing.T) {
 	f, spec := candidate(t)
-	f.hook(t, "pre-commit", "sleep 2.5\n")
+	warmedHook(t, f, "pre-commit", "sleep 2.5\n")
 	s, _ := f.session()
 	defer OverrideTimeouts(testBound, 8*time.Second)()
 	head, err := f.Commit(s, spec)
@@ -261,7 +281,7 @@ func TestCommitStopsAHangingHookAtTheCommitBound(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, spec := candidate(t)
 			pids := filepath.Join(t.TempDir(), "pids")
-			f.hook(t, tc.hook, "echo $$ >> "+pids+"\nsleep 600 &\necho $! >> "+pids+"\nwait\n")
+			warmedHook(t, f, tc.hook, "echo $$ >> "+pids+"\nsleep 600 &\necho $! >> "+pids+"\nwait\n")
 			s, _ := f.session()
 			defer OverrideTimeouts(8*time.Second, testBound)()
 			start := time.Now()
@@ -278,7 +298,7 @@ func TestCommitStopsAHangingHookAtTheCommitBound(t *testing.T) {
 func TestCommitPathsStopsAHangingHookAtTheCommitBound(t *testing.T) {
 	f := newFixture(t)
 	pids := filepath.Join(t.TempDir(), "pids")
-	f.hook(t, "pre-commit", "echo $$ >> "+pids+"\nsleep 600 &\necho $! >> "+pids+"\nwait\n")
+	warmedHook(t, f, "pre-commit", "echo $$ >> "+pids+"\nsleep 600 &\necho $! >> "+pids+"\nwait\n")
 	f.write(t, "extra.txt", "extra\n")
 	start := f.Head()
 	s, _ := f.session()
@@ -298,7 +318,7 @@ func TestCommitPathsStopsAHangingHookAtTheCommitBound(t *testing.T) {
 func TestCheckCommitMsgStopsAHangingHookAtTheCommitBound(t *testing.T) {
 	f := newFixture(t)
 	pids := filepath.Join(t.TempDir(), "pids")
-	f.hook(t, "commit-msg", "echo $$ >> "+pids+"\nsleep 600 &\necho $! >> "+pids+"\nwait\n")
+	warmedHook(t, f, "commit-msg", "echo $$ >> "+pids+"\nsleep 600 &\necho $! >> "+pids+"\nwait\n")
 	s, _ := f.session()
 	defer OverrideTimeouts(8*time.Second, testBound)()
 	start := time.Now()

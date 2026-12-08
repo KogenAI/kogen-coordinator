@@ -288,7 +288,8 @@ func TestDetectPython(t *testing.T) {
 	lint := Check{Name: "python-lint", Run: "python -m ruff check ."}
 	editable := []string{"python -m pip install -e ."}
 	reqSetup := []string{"python -m pip install -r requirements.txt"}
-	ruffFix := []string{"python -m ruff check --fix ."}
+	format := Check{Name: "python-format", Run: "python -m ruff format --check ."}
+	ruffFix := []string{"python -m ruff check --fix .", "python -m ruff format ."}
 	cases := []struct {
 		name    string
 		files   map[string]string
@@ -308,16 +309,17 @@ func TestDetectPython(t *testing.T) {
 		{"manifest without text", nil, []string{"pyproject.toml", "requirements.txt", "ruff.toml", "pytest.ini"}, Detected{}},
 		{"nested manifest", map[string]string{"app/pyproject.toml": "pytest"}, []string{"app/pyproject.toml"}, Detected{}},
 		{"readme only", map[string]string{"README.md": "# demo"}, []string{"README.md"}, Detected{}},
-		{"tool.ruff table", map[string]string{"pyproject.toml": "[tool.pytest]\n[tool.ruff]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{test, lint}}},
-		{"tool.ruff subtable", map[string]string{"pyproject.toml": "[tool.ruff.lint]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint}}},
+		{"tool.ruff table", map[string]string{"pyproject.toml": "[tool.pytest]\n[tool.ruff]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{test, lint, format}}},
+		{"tool.ruff subtable", map[string]string{"pyproject.toml": "[tool.ruff.lint]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint, format}}},
 		{"ruff in requirements text is not a table", map[string]string{"requirements.txt": "ruff"}, []string{"requirements.txt"}, Detected{Setup: reqSetup}},
 		{"tool.ruff in requirements text does not count", map[string]string{"requirements.txt": "[tool.ruff]"}, []string{"requirements.txt"}, Detected{Setup: reqSetup}},
-		{"ruff.toml", map[string]string{"pyproject.toml": "[project]"}, []string{"pyproject.toml", "ruff.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint}, Protect: []string{"ruff.toml"}}},
-		{"hidden ruff.toml", map[string]string{"pyproject.toml": "[project]"}, []string{"pyproject.toml", ".ruff.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint}, Protect: []string{".ruff.toml"}}},
-		{"single lint with several sources", map[string]string{"pyproject.toml": "[tool.ruff]"}, []string{"pyproject.toml", "ruff.toml", ".ruff.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint}, Protect: []string{"ruff.toml", ".ruff.toml"}}},
-		{"ruff.toml with requirements", map[string]string{"pyproject.toml": "[project]", "requirements.txt": "requests"}, []string{"pyproject.toml", "requirements.txt", "ruff.toml"}, Detected{Setup: reqSetup, Fix: ruffFix, Checks: []Check{lint}, Protect: []string{"ruff.toml"}}},
+		{"ruff.toml", map[string]string{"pyproject.toml": "[project]"}, []string{"pyproject.toml", "ruff.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint, format}, Protect: []string{"ruff.toml"}}},
+		{"hidden ruff.toml", map[string]string{"pyproject.toml": "[project]"}, []string{"pyproject.toml", ".ruff.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint, format}, Protect: []string{".ruff.toml"}}},
+		{"single lint with several sources", map[string]string{"pyproject.toml": "[tool.ruff]"}, []string{"pyproject.toml", "ruff.toml", ".ruff.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint, format}, Protect: []string{"ruff.toml", ".ruff.toml"}}},
+		{"hidden ruff.toml with requirements only", map[string]string{"requirements.txt": ""}, []string{"requirements.txt", ".ruff.toml"}, Detected{Setup: reqSetup, Fix: ruffFix, Checks: []Check{lint, format}, Protect: []string{".ruff.toml"}}},
+		{"ruff.toml with requirements", map[string]string{"pyproject.toml": "[project]", "requirements.txt": "requests"}, []string{"pyproject.toml", "requirements.txt", "ruff.toml"}, Detected{Setup: reqSetup, Fix: ruffFix, Checks: []Check{lint, format}, Protect: []string{"ruff.toml"}}},
 		{"pytest without ruff has no fix", map[string]string{"pyproject.toml": "[tool.pytest.ini_options]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Checks: []Check{test}}},
-		{"all configs in order", map[string]string{"pyproject.toml": "[project]"}, []string{"pytest.ini", ".ruff.toml", "ruff.toml", "pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint}, Protect: []string{"ruff.toml", ".ruff.toml", "pytest.ini"}}},
+		{"all configs in order", map[string]string{"pyproject.toml": "[project]"}, []string{"pytest.ini", ".ruff.toml", "ruff.toml", "pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint, format}, Protect: []string{"ruff.toml", ".ruff.toml", "pytest.ini"}}},
 		{"pytest.ini alone is not pytest mention", map[string]string{"pyproject.toml": "[project]"}, []string{"pyproject.toml", "pytest.ini"}, Detected{Setup: editable, Protect: []string{"pytest.ini"}}},
 		{"untracked configs", map[string]string{"pyproject.toml": "[tool.pytest]", "ruff.toml": "", "pytest.ini": ""}, []string{"pyproject.toml"}, Detected{Setup: editable, Checks: []Check{test}}},
 		{"configs without a python project", map[string]string{"ruff.toml": "", "pytest.ini": ""}, []string{"ruff.toml", ".ruff.toml", "pytest.ini"}, Detected{}},
