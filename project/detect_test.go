@@ -235,7 +235,7 @@ func TestDetectBundler(t *testing.T) {
 }
 
 func TestDetectCargo(t *testing.T) {
-	cargoChecks := []Check{{Name: "cargo-format", Run: "cargo fmt --check"}, {Name: "cargo-build", Run: "cargo build --all-targets"}, {Name: "cargo-test", Run: "cargo test"}}
+	cargoChecks := []Check{{Name: "cargo-format", Run: "cargo fmt --check"}, {Name: "cargo-test", Run: "cargo test"}}
 	clippy := Check{Name: "cargo-clippy", Run: "cargo clippy --all-targets -- -D warnings"}
 	cargo := map[string]string{"Cargo.toml": "[package]"}
 	cases := []struct {
@@ -304,7 +304,7 @@ func TestDetectPython(t *testing.T) {
 		{"untracked configs", map[string]string{"pyproject.toml": "[tool.pytest]", "ruff.toml": "", "pytest.ini": ""}, []string{"pyproject.toml"}, Detected{Setup: editable, Checks: []Check{test}}},
 		{"configs without a python project", map[string]string{"ruff.toml": "", "pytest.ini": ""}, []string{"ruff.toml", ".ruff.toml", "pytest.ini"}, Detected{}},
 		{"go", map[string]string{"go.mod": "module x", "pyproject.toml": "[tool.pytest]"}, []string{"go.mod", "pyproject.toml"}, Detected{Setup: []string{"go mod download", "python -m pip install -e ."}, Checks: []Check{{Name: "go-format", Run: `test -z "$(gofmt -l .)"`}, {Name: "go-test", Run: "go test ./..."}, {Name: "go-vet", Run: "go vet ./..."}, test}}},
-		{"cargo before python and gradle after", map[string]string{"Cargo.toml": "", "pyproject.toml": "[tool.pytest]"}, []string{"Cargo.toml", "pyproject.toml", "build.gradle", "pom.xml"}, Detected{Setup: []string{"cargo fetch", "python -m pip install -e ."}, Fix: []string{"cargo fmt"}, Checks: []Check{{Name: "cargo-format", Run: "cargo fmt --check"}, {Name: "cargo-build", Run: "cargo build --all-targets"}, {Name: "cargo-test", Run: "cargo test"}, test, {Name: "gradle-check", Run: "gradle check --console=plain"}, {Name: "maven-verify", Run: "mvn -B -ntp verify"}}}},
+		{"cargo before python and gradle after", map[string]string{"Cargo.toml": "", "pyproject.toml": "[tool.pytest]"}, []string{"Cargo.toml", "pyproject.toml", "build.gradle", "pom.xml"}, Detected{Setup: []string{"cargo fetch", "python -m pip install -e ."}, Fix: []string{"cargo fmt"}, Checks: []Check{{Name: "cargo-format", Run: "cargo fmt --check"}, {Name: "cargo-test", Run: "cargo test"}, test, {Name: "gradle-check", Run: "gradle check --console=plain"}, {Name: "maven-verify", Run: "mvn -B -ntp verify"}}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

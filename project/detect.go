@@ -218,7 +218,6 @@ func detectCargo(d *Detected, files map[string]string, tracked []string) {
 	d.Fix = append(d.Fix, "cargo fmt")
 	d.Checks = append(d.Checks,
 		Check{Name: "cargo-format", Run: "cargo fmt --check"},
-		Check{Name: "cargo-build", Run: "cargo build --all-targets"},
 		Check{Name: "cargo-test", Run: "cargo test"},
 	)
 	if slices.Contains(tracked, "clippy.toml") || slices.Contains(tracked, ".clippy.toml") {
