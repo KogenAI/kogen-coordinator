@@ -222,12 +222,23 @@ func TestAcceptanceCommand(t *testing.T) {
 }
 
 func TestDetectBundler(t *testing.T) {
+	lint := Check{Name: "bundler-lint", Run: "bundle exec rubocop"}
+	fix := []string{"bundle exec rubocop -a"}
 	cases := []struct {
 		name    string
 		files   map[string]string
 		tracked []string
 		want    Detected
 	}{
+		{"rubocop", map[string]string{"Gemfile": `gem "rubocop"`}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{lint}, Fix: fix}},
+		{"rubocop tracked config", map[string]string{"Gemfile": `gem "rubocop"`}, []string{"Gemfile", "Gemfile.lock", ".rubocop.yml"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{lint}, Fix: fix, Protect: []string{".rubocop.yml"}}},
+		{"rubocop untracked config", map[string]string{"Gemfile": `gem "rubocop"`, ".rubocop.yml": "AllCops:"}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{lint}, Fix: fix}},
+		{"config without rubocop", map[string]string{"Gemfile": `gem "rails"`}, []string{"Gemfile", "Gemfile.lock", ".rubocop.yml"}, Detected{Setup: []string{"bundle install"}}},
+		{"rubocop substring with rails", map[string]string{"Gemfile": `gem "rubocop-rails"`}, []string{"Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{{Name: "test", Run: "bin/rails test"}, lint}, Fix: fix}},
+		{"rubocop untracked gemfile", map[string]string{"Gemfile": "rubocop"}, []string{"Gemfile.lock", ".rubocop.yml"}, Detected{}},
+		{"rubocop untracked lock", map[string]string{"Gemfile": "rubocop", "Gemfile.lock": "GEM"}, []string{"Gemfile", ".rubocop.yml"}, Detected{}},
+		{"rubocop missing lock", map[string]string{"Gemfile": "rubocop"}, []string{"Gemfile", ".rubocop.yml"}, Detected{}},
+		{"config with missing gemfile text", nil, []string{"Gemfile", "Gemfile.lock", ".rubocop.yml"}, Detected{}},
 		{"rails", map[string]string{"Gemfile": "source 'https://rubygems.org'", "Gemfile.lock": "GEM", "bin/rails": "ruby"}, []string{"Gemfile", "Gemfile.lock", "bin/rails"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{{Name: "test", Run: "bin/rails test"}}}},
 		{"no rails", map[string]string{"Gemfile": ""}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}}},
 		{"untracked rails", map[string]string{"Gemfile": "", "bin/rails": ""}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}}},

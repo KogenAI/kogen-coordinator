@@ -206,6 +206,13 @@ func detectBundler(d *Detected, files map[string]string, tracked []string) {
 		}
 		d.Checks = append(d.Checks, Check{Name: name, Run: "bin/rails test"})
 	}
+	if strings.Contains(files["Gemfile"], "rubocop") {
+		d.Checks = append(d.Checks, Check{Name: "bundler-lint", Run: "bundle exec rubocop"})
+		d.Fix = append(d.Fix, "bundle exec rubocop -a")
+		if slices.Contains(tracked, ".rubocop.yml") {
+			d.Protect = append(d.Protect, ".rubocop.yml")
+		}
+	}
 }
 
 // detectCargo recognises a Rust project by a tracked root Cargo.toml with its text in files. The lock
