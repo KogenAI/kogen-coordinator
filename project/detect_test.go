@@ -158,6 +158,12 @@ func TestDetectNpmEdgeCases(t *testing.T) {
 		want      []string
 	}{
 		{"all four scripts in order", pkgJSON(t, map[string]any{"scripts": map[string]any{"check": "c", "typecheck": "t", "lint": "l", "test": "x"}}), []string{"test", "lint", "typecheck", "check"}},
+		{"format:check is listed last", pkgJSON(t, map[string]any{"scripts": map[string]any{"format:check": "prettier --check .", "check": "c", "typecheck": "t", "lint": "l", "test": "x"}}), []string{"test", "lint", "typecheck", "check", "format-check"}},
+		{"format:check alone", pkgJSON(t, map[string]any{"scripts": map[string]any{"format:check": "prettier --check ."}}), []string{"format-check"}},
+		{"format:check repeats a body after trimming", pkgJSON(t, map[string]any{"scripts": map[string]any{"lint": "eslint .", "format:check": "  eslint .\n"}}), []string{"lint"}},
+		{"format:check placeholder", pkgJSON(t, map[string]any{"scripts": map[string]any{"format:check": `echo "Error: no test specified" && exit 1`}}), nil},
+		{"format:check not a string", `{"scripts": {"format:check": 1}}`, nil},
+		{"format script only", pkgJSON(t, map[string]any{"scripts": map[string]any{"format": "prettier --write ."}}), nil},
 		{"typecheck and check share a body", pkgJSON(t, map[string]any{"scripts": map[string]any{"typecheck": "tsc --noEmit", "check": "tsc --noEmit"}}), []string{"typecheck"}},
 		{"bodies equal after trimming keep the first", pkgJSON(t, map[string]any{"scripts": map[string]any{"test": "vitest run", "lint": " vitest run\n", "check": "vitest run"}}), []string{"test"}},
 		{"placeholder with spaces", pkgJSON(t, map[string]any{"scripts": map[string]any{"test": `  echo "Error: no test specified" && exit 1  `}}), nil},
@@ -520,6 +526,14 @@ func TestDetectPackageManagers(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, want)
 			}
 		})
+	}
+	for manager, tracked := range map[string][]string{"npm": {"package-lock.json"}, "yarn": {"yarn.lock"}, "pnpm": {"pnpm-lock.yaml"}} {
+		files := map[string]string{"package.json": `{"scripts":{"format:check":"prettier --check ."}}`}
+		got := Detect(files, tracked).Checks
+		want := []Check{{Name: "format-check", Run: manager + " run format:check"}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s format:check: got %+v, want %+v", manager, got, want)
+		}
 	}
 	for _, lock := range []string{"yarn.lock", "pnpm-lock.yaml", "package-lock.json"} {
 		if got := Detect(nil, []string{lock}); !reflect.DeepEqual(got, Detected{}) {

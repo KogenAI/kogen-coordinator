@@ -20,7 +20,7 @@ const (
 	npmPlaceholder = `echo "Error: no test specified" && exit 1`
 )
 
-var npmScripts = []string{"test", "lint", "typecheck", "check"}
+var npmScripts = []string{"test", "lint", "typecheck", "check", "format:check"}
 
 // Detect finds the project's commands deterministically from its committed root files (SET-10).
 // files maps root file names to their committed text (absent when the file is); tracked lists
@@ -140,9 +140,9 @@ func detectNpm(d *Detected, pkg map[string]any, tracked []string) {
 			continue
 		}
 		added = append(added, body)
-		name := script
-		if slices.ContainsFunc(d.Checks, func(c Check) bool { return c.Name == script }) {
-			name = "npm-" + script
+		name := strings.ReplaceAll(script, ":", "-")
+		if slices.ContainsFunc(d.Checks, func(c Check) bool { return c.Name == name }) {
+			name = "npm-" + name
 		}
 		d.Checks = append(d.Checks, Check{Name: name, Run: manager + " run " + script})
 	}
