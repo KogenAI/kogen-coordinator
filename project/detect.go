@@ -243,7 +243,7 @@ func detectCargo(d *Detected, files map[string]string, tracked []string) {
 		d.Checks = append(d.Checks, Check{Name: "cargo-clippy", Run: "cargo clippy --all-targets -- -D warnings"})
 		d.Fix = append(d.Fix, "cargo clippy --fix --allow-dirty --allow-staged --all-targets")
 	}
-	for _, protected := range []string{"rustfmt.toml", ".rustfmt.toml", "clippy.toml"} {
+	for _, protected := range []string{"rustfmt.toml", ".rustfmt.toml", "clippy.toml", ".clippy.toml"} {
 		if slices.Contains(tracked, protected) {
 			d.Protect = append(d.Protect, protected)
 		}
