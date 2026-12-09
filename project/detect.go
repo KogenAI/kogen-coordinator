@@ -258,7 +258,7 @@ func detectPython(d *Detected, files map[string]string, tracked []string) {
 	} else {
 		d.Setup = append(d.Setup, "python -m pip install -e .")
 	}
-	if (pyproject && strings.Contains(files["pyproject.toml"], "pytest")) || (requirements && strings.Contains(files["requirements.txt"], "pytest")) {
+	if (pyproject && strings.Contains(files["pyproject.toml"], "pytest")) || (requirements && strings.Contains(files["requirements.txt"], "pytest")) || slices.Contains(tracked, "pytest.ini") {
 		d.Checks = append(d.Checks, Check{Name: "python-test", Run: "pytest"})
 	}
 	if (pyproject && strings.Contains(files["pyproject.toml"], "[tool.ruff")) || slices.Contains(tracked, "ruff.toml") || slices.Contains(tracked, ".ruff.toml") {
