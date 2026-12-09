@@ -101,6 +101,10 @@ func TestDetectMixWithFormatterAndCredo(t *testing.T) {
 	if d.Checks[0].Run != "mix format --check-formatted" || d.Checks[3].Run != "mix credo --strict" {
 		t.Errorf("commands %v", d.Checks)
 	}
+	d = Detect(map[string]string{"mix.exs": mix}, []string{"mix.exs", "test/test_helper.exs", ".formatter.exs", ".credo.exs", "test/a_test.exs"})
+	if !slices.Equal(d.Protect, []string{".formatter.exs", ".credo.exs", "test/test_helper.exs"}) {
+		t.Errorf("protect order %v", d.Protect)
+	}
 	// credo without .credo.exs protects only the formatter settings; no formatter, no fixer.
 	d = Detect(map[string]string{"mix.exs": mix}, []string{"mix.exs"})
 	if len(d.Protect) != 0 || len(d.Fix) != 0 || !slices.Equal(checkNames(d), []string{"compile", "test", "credo"}) {
@@ -117,6 +121,30 @@ func TestDetectMixWithoutFormatterOrCredo(t *testing.T) {
 	want := []Check{{Name: "compile", Run: "mix compile --warnings-as-errors"}, {Name: "test", Run: "mix test"}}
 	if !slices.Equal(d.Checks, want) || len(d.Protect) != 0 {
 		t.Errorf("got %+v", d)
+	}
+	for _, tc := range []struct {
+		name    string
+		tracked []string
+		helper  bool
+		protect []string
+	}{
+		{"tracked root helper", []string{"mix.exs", "test/test_helper.exs", "test/a_test.exs"}, false, []string{"test/test_helper.exs"}},
+		{"untracked root helper", []string{"mix.exs", "lib/a.ex"}, true, nil},
+		{"nested helper", []string{"mix.exs", "apps/web/test/test_helper.exs"}, false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"mix.exs": "defmodule A.MixProject do end"}
+			if tc.helper {
+				files["test/test_helper.exs"] = "ExUnit.start()"
+			}
+			d := Detect(files, tc.tracked)
+			if !slices.Equal(d.Protect, tc.protect) {
+				t.Errorf("protect %v, want %v", d.Protect, tc.protect)
+			}
+			if !slices.Equal(d.Checks, want) || !slices.Equal(d.Setup, []string{"mix deps.get"}) || len(d.Fix) != 0 {
+				t.Errorf("commands changed: %+v", d)
+			}
+		})
 	}
 }
 

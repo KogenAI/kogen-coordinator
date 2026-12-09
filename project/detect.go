@@ -98,6 +98,9 @@ func detectMix(d *Detected, mix string, tracked []string) {
 	if credo && slices.Contains(tracked, ".credo.exs") {
 		d.Protect = append(d.Protect, ".credo.exs")
 	}
+	if slices.Contains(tracked, "test/test_helper.exs") {
+		d.Protect = append(d.Protect, "test/test_helper.exs")
+	}
 }
 
 func packageJSON(files map[string]string) map[string]any {
