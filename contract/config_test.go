@@ -314,7 +314,7 @@ func TestDetectAndAcceptanceCommand(t *testing.T) {
 	}
 	equalList(t, "Checks", names, []string{
 		"test=npm run test", "lint=npm run lint",
-		"go-format=" + `test -z "$(gofmt -l .)"`, "go-vet=go vet ./...", "go-test=go test ./...",
+		"go-format=" + `test -z "$(gofmt -l .)"`, "go-vet=go vet ./...", "go-test=go test -vet=off ./...",
 	})
 
 	mix := project.Detect(map[string]string{"mix.exs": "deps: [:credo]"}, []string{".formatter.exs", ".credo.exs"})

@@ -192,7 +192,7 @@ func detectGo(d *Detected, files map[string]string, tracked []string) {
 		d.Checks = append(d.Checks,
 			Check{Name: prefix + "-format", Run: command(`test -z "$(gofmt -l .)"`)},
 			Check{Name: prefix + "-vet", Run: command("go vet ./...")},
-			Check{Name: prefix + "-test", Run: command("go test ./...")},
+			Check{Name: prefix + "-test", Run: command("go test -vet=off ./...")},
 		)
 	}
 }
