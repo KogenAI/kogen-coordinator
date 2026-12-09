@@ -360,6 +360,9 @@ func TestDetectPython(t *testing.T) {
 }
 
 func TestDetectComposer(t *testing.T) {
+	format := Check{Name: "composer-format", Run: "vendor/bin/php-cs-fixer fix --dry-run --diff"}
+	fix := []string{"vendor/bin/php-cs-fixer fix"}
+	fixer := `{"require-dev":{"friendsofphp/php-cs-fixer":"^3"}}`
 	test := Check{Name: "composer-test", Run: "vendor/bin/phpunit"}
 	stan := Check{Name: "composer-stan", Run: "vendor/bin/phpstan analyse"}
 	install := []string{"composer install --no-interaction --prefer-dist"}
@@ -372,6 +375,13 @@ func TestDetectComposer(t *testing.T) {
 		tracked []string
 		want    Detected
 	}{
+		{"fixer with lock", map[string]string{"composer.json": fixer}, []string{"composer.json", "composer.lock"}, Detected{Setup: install, Checks: []Check{format}, Fix: fix}},
+		{"fixer tracked configs", map[string]string{"composer.json": fixer}, []string{".php-cs-fixer.php", "composer.json", ".php-cs-fixer.dist.php"}, Detected{Setup: update, Checks: []Check{format}, Fix: fix, Protect: []string{".php-cs-fixer.dist.php", ".php-cs-fixer.php"}}},
+		{"fixer untracked config", map[string]string{"composer.json": fixer, ".php-cs-fixer.php": ""}, []string{"composer.json", ".php-cs-fixer.dist.php"}, Detected{Setup: update, Checks: []Check{format}, Fix: fix, Protect: []string{".php-cs-fixer.dist.php"}}},
+		{"fixer configs without mention", map[string]string{"composer.json": unit}, []string{"composer.json", ".php-cs-fixer.dist.php", ".php-cs-fixer.php"}, Detected{Setup: update, Checks: []Check{test}}},
+		{"fixer untracked manifest", map[string]string{"composer.json": fixer}, []string{".php-cs-fixer.dist.php", ".php-cs-fixer.php"}, Detected{}},
+		{"fixer missing manifest text", nil, []string{"composer.json", ".php-cs-fixer.dist.php", ".php-cs-fixer.php"}, Detected{}},
+		{"all tools and configs in order", map[string]string{"composer.json": both + "friendsofphp/php-cs-fixer"}, []string{"composer.json", ".php-cs-fixer.php", "phpstan.neon", ".php-cs-fixer.dist.php", "phpunit.xml"}, Detected{Setup: update, Checks: []Check{test, stan, format}, Fix: fix, Protect: []string{"phpunit.xml", "phpstan.neon", ".php-cs-fixer.dist.php", ".php-cs-fixer.php"}}},
 		{"phpunit with tracked lock", map[string]string{"composer.json": unit}, []string{"composer.json", "composer.lock"}, Detected{Setup: install, Checks: []Check{test}}},
 		{"phpunit without lock", map[string]string{"composer.json": unit}, []string{"composer.json"}, Detected{Setup: update, Checks: []Check{test}}},
 		{"untracked lock gives update", map[string]string{"composer.json": "{}", "composer.lock": "{}"}, []string{"composer.json"}, Detected{Setup: update}},

@@ -300,6 +300,15 @@ func detectComposer(d *Detected, files map[string]string, tracked []string) {
 			d.Protect = append(d.Protect, protected)
 		}
 	}
+	if strings.Contains(manifest, "friendsofphp/php-cs-fixer") {
+		d.Checks = append(d.Checks, Check{Name: "composer-format", Run: "vendor/bin/php-cs-fixer fix --dry-run --diff"})
+		d.Fix = append(d.Fix, "vendor/bin/php-cs-fixer fix")
+		for _, protected := range []string{".php-cs-fixer.dist.php", ".php-cs-fixer.php"} {
+			if slices.Contains(tracked, protected) {
+				d.Protect = append(d.Protect, protected)
+			}
+		}
+	}
 }
 
 // Runner says which Cucumber the acceptance command runs.
