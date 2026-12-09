@@ -266,7 +266,10 @@ func detectPython(d *Detected, files map[string]string, tracked []string) {
 		d.Checks = append(d.Checks, Check{Name: "python-format", Run: "python -m ruff format --check ."})
 		d.Fix = append(d.Fix, "python -m ruff check --fix .", "python -m ruff format .")
 	}
-	for _, protected := range []string{"ruff.toml", ".ruff.toml", "pytest.ini"} {
+	if (pyproject && strings.Contains(files["pyproject.toml"], "[tool.mypy")) || slices.Contains(tracked, "mypy.ini") || slices.Contains(tracked, ".mypy.ini") {
+		d.Checks = append(d.Checks, Check{Name: "python-typecheck", Run: "python -m mypy ."})
+	}
+	for _, protected := range []string{"ruff.toml", ".ruff.toml", "pytest.ini", "mypy.ini", ".mypy.ini"} {
 		if slices.Contains(tracked, protected) {
 			d.Protect = append(d.Protect, protected)
 		}

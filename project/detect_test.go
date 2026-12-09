@@ -295,6 +295,7 @@ func TestDetectCargo(t *testing.T) {
 }
 
 func TestDetectPython(t *testing.T) {
+	typecheck := Check{Name: "python-typecheck", Run: "python -m mypy ."}
 	test := Check{Name: "python-test", Run: "pytest"}
 	lint := Check{Name: "python-lint", Run: "python -m ruff check ."}
 	editable := []string{"python -m pip install -e ."}
@@ -307,6 +308,17 @@ func TestDetectPython(t *testing.T) {
 		tracked []string
 		want    Detected
 	}{
+		{"mypy table after ruff", map[string]string{"pyproject.toml": "[tool.pytest]\n[tool.ruff]\n[tool.mypy]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{test, lint, format, typecheck}}},
+		{"mypy subtable", map[string]string{"pyproject.toml": "[tool.mypy.overrides]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Checks: []Check{typecheck}}},
+		{"tracked mypy.ini", map[string]string{"requirements.txt": "requests"}, []string{"requirements.txt", "mypy.ini"}, Detected{Setup: reqSetup, Checks: []Check{typecheck}, Protect: []string{"mypy.ini"}}},
+		{"tracked hidden mypy.ini after ruff", map[string]string{"requirements.txt": "requests"}, []string{"requirements.txt", ".mypy.ini", "ruff.toml"}, Detected{Setup: reqSetup, Fix: ruffFix, Checks: []Check{lint, format, typecheck}, Protect: []string{"ruff.toml", ".mypy.ini"}}},
+		{"all mypy sources and protection order", map[string]string{"pyproject.toml": "[tool.mypy]"}, []string{".mypy.ini", "mypy.ini", "pytest.ini", ".ruff.toml", "ruff.toml", "pyproject.toml"}, Detected{Setup: editable, Fix: ruffFix, Checks: []Check{lint, format, typecheck}, Protect: []string{"ruff.toml", ".ruff.toml", "pytest.ini", "mypy.ini", ".mypy.ini"}}},
+		{"mypy mention in requirements", map[string]string{"requirements.txt": "mypy\nrequests"}, []string{"requirements.txt"}, Detected{Setup: reqSetup}},
+		{"mypy mention in pyproject", map[string]string{"pyproject.toml": "[project]\ndependencies = [\"mypy\"]"}, []string{"pyproject.toml"}, Detected{Setup: editable}},
+		{"mypy table outside pyproject", map[string]string{"requirements.txt": "[tool.mypy]", "README.md": "[tool.mypy]"}, []string{"requirements.txt", "README.md"}, Detected{Setup: reqSetup}},
+		{"untracked mypy pyproject", map[string]string{"pyproject.toml": "[tool.mypy]", "requirements.txt": "requests"}, []string{"requirements.txt"}, Detected{Setup: reqSetup}},
+		{"untracked mypy configs", map[string]string{"pyproject.toml": "[project]", "mypy.ini": "[mypy]", ".mypy.ini": "[mypy]"}, []string{"pyproject.toml"}, Detected{Setup: editable}},
+		{"mypy configs without python manifest", map[string]string{"mypy.ini": "[mypy]", ".mypy.ini": "[mypy]"}, []string{"mypy.ini", ".mypy.ini"}, Detected{}},
 		{"pyproject with pytest", map[string]string{"pyproject.toml": "[tool.pytest.ini_options]"}, []string{"pyproject.toml"}, Detected{Setup: editable, Checks: []Check{test}}},
 		{"pyproject without pytest", map[string]string{"pyproject.toml": "[project]"}, []string{"pyproject.toml"}, Detected{Setup: editable}},
 		{"pytest is case-sensitive", map[string]string{"pyproject.toml": "PyTest"}, []string{"pyproject.toml"}, Detected{Setup: editable}},
