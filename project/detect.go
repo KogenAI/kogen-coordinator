@@ -146,6 +146,9 @@ func detectNpm(d *Detected, pkg map[string]any, tracked []string) {
 		}
 		d.Checks = append(d.Checks, Check{Name: name, Run: manager + " run " + script})
 	}
+	if fix, ok := scripts["lint:fix"].(string); ok && strings.TrimSpace(fix) != "" {
+		d.Fix = append(d.Fix, manager+" run lint:fix")
+	}
 	_, prod := objectAt(pkg, "dependencies")["@cucumber/cucumber"]
 	_, dev := objectAt(pkg, "devDependencies")["@cucumber/cucumber"]
 	d.Runner = ""

@@ -535,6 +535,22 @@ func TestDetectPackageManagers(t *testing.T) {
 			t.Errorf("%s format:check: got %+v, want %+v", manager, got, want)
 		}
 	}
+	for manager, tracked := range map[string][]string{"npm": {"package-lock.json"}, "yarn": {"yarn.lock"}, "pnpm": {"pnpm-lock.yaml"}} {
+		for _, c := range []struct {
+			name, scripts string
+			want          []string
+		}{
+			{"lint:fix", `{"lint":"eslint .","lint:fix":"eslint . --fix"}`, []string{manager + " run lint:fix"}},
+			{"lint only", `{"lint":"eslint ."}`, nil},
+			{"blank lint:fix", `{"lint":"eslint .","lint:fix":" \n  "}`, nil},
+			{"lint:fix not a string", `{"lint:fix":1}`, nil},
+		} {
+			files := map[string]string{"package.json": `{"scripts":` + c.scripts + `}`}
+			if got := Detect(files, tracked).Fix; !slices.Equal(got, c.want) {
+				t.Errorf("%s %s: fix %v, want %v", manager, c.name, got, c.want)
+			}
+		}
+	}
 	for _, lock := range []string{"yarn.lock", "pnpm-lock.yaml", "package-lock.json"} {
 		if got := Detect(nil, []string{lock}); !reflect.DeepEqual(got, Detected{}) {
 			t.Errorf("without package.json %s: %+v", lock, got)
