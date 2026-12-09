@@ -206,6 +206,14 @@ func detectBundler(d *Detected, files map[string]string, tracked []string) {
 		}
 		d.Checks = append(d.Checks, Check{Name: name, Run: "bin/rails test"})
 	}
+	if strings.Contains(files["Gemfile"], "rspec") {
+		d.Checks = append(d.Checks, Check{Name: "bundler-rspec", Run: "bundle exec rspec"})
+		for _, protected := range []string{".rspec", "spec/spec_helper.rb"} {
+			if slices.Contains(tracked, protected) {
+				d.Protect = append(d.Protect, protected)
+			}
+		}
+	}
 	if strings.Contains(files["Gemfile"], "rubocop") {
 		d.Checks = append(d.Checks, Check{Name: "bundler-lint", Run: "bundle exec rubocop"})
 		d.Fix = append(d.Fix, "bundle exec rubocop -a")

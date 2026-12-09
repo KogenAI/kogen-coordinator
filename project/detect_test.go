@@ -222,6 +222,7 @@ func TestAcceptanceCommand(t *testing.T) {
 }
 
 func TestDetectBundler(t *testing.T) {
+	rspec := Check{Name: "bundler-rspec", Run: "bundle exec rspec"}
 	lint := Check{Name: "bundler-lint", Run: "bundle exec rubocop"}
 	fix := []string{"bundle exec rubocop -a"}
 	cases := []struct {
@@ -230,6 +231,14 @@ func TestDetectBundler(t *testing.T) {
 		tracked []string
 		want    Detected
 	}{
+		{"rspec substring", map[string]string{"Gemfile": `gem "rspec-rails"`}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{rspec}}},
+		{"rspec rails and rubocop order", map[string]string{"Gemfile": "rails rspec rubocop"}, []string{"Gemfile", "Gemfile.lock", "bin/rails", ".rubocop.yml", "spec/spec_helper.rb", ".rspec"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{{Name: "test", Run: "bin/rails test"}, rspec, lint}, Fix: fix, Protect: []string{".rspec", "spec/spec_helper.rb", ".rubocop.yml"}}},
+		{"rspec without tracked options", map[string]string{"Gemfile": "rspec rubocop", ".rspec": ""}, []string{"Gemfile", "Gemfile.lock", "spec/spec_helper.rb", ".rubocop.yml"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{rspec, lint}, Fix: fix, Protect: []string{"spec/spec_helper.rb", ".rubocop.yml"}}},
+		{"rspec without tracked helper", map[string]string{"Gemfile": "rspec", "spec/spec_helper.rb": ""}, []string{"Gemfile", "Gemfile.lock", ".rspec"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{rspec}, Protect: []string{".rspec"}}},
+		{"configs without rspec", map[string]string{"Gemfile": `gem "rails"`}, []string{"Gemfile", "Gemfile.lock", ".rspec", "spec/spec_helper.rb"}, Detected{Setup: []string{"bundle install"}}},
+		{"rspec untracked gemfile", map[string]string{"Gemfile": "rspec"}, []string{"Gemfile.lock", ".rspec", "spec/spec_helper.rb"}, Detected{}},
+		{"rspec untracked lock", map[string]string{"Gemfile": "rspec", "Gemfile.lock": "GEM"}, []string{"Gemfile", ".rspec", "spec/spec_helper.rb"}, Detected{}},
+		{"rspec configs without gemfile text", nil, []string{"Gemfile", "Gemfile.lock", ".rspec", "spec/spec_helper.rb"}, Detected{}},
 		{"rubocop", map[string]string{"Gemfile": `gem "rubocop"`}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{lint}, Fix: fix}},
 		{"rubocop tracked config", map[string]string{"Gemfile": `gem "rubocop"`}, []string{"Gemfile", "Gemfile.lock", ".rubocop.yml"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{lint}, Fix: fix, Protect: []string{".rubocop.yml"}}},
 		{"rubocop untracked config", map[string]string{"Gemfile": `gem "rubocop"`, ".rubocop.yml": "AllCops:"}, []string{"Gemfile", "Gemfile.lock"}, Detected{Setup: []string{"bundle install"}, Checks: []Check{lint}, Fix: fix}},
