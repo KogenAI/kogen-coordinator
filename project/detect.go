@@ -73,7 +73,7 @@ func detectMaven(d *Detected, tracked []string) {
 		run = "./mvnw -B -ntp verify"
 	}
 	d.Checks = append(d.Checks, Check{Name: "maven-verify", Run: run})
-	for _, protected := range []string{"mvnw", ".mvn/wrapper/maven-wrapper.properties"} {
+	for _, protected := range []string{"mvnw", ".mvn/wrapper/maven-wrapper.properties", ".mvn/maven.config", ".mvn/jvm.config"} {
 		if slices.Contains(tracked, protected) {
 			d.Protect = append(d.Protect, protected)
 		}
