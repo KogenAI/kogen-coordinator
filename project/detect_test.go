@@ -538,7 +538,7 @@ func TestDetectMaven(t *testing.T) {
 
 func TestDetectPackageManagers(t *testing.T) {
 	pkg := `{"scripts":{"check":"custom","typecheck":"tsc","lint":"eslint .","test":"jest"}}`
-	files := map[string]string{"package.json": pkg, "yarn.lock": "", "pnpm-lock.yaml": "", "package-lock.json": ""}
+	files := map[string]string{"package.json": pkg, "yarn.lock": "", "pnpm-lock.yaml": "", "package-lock.json": "", "bun.lock": "", "bun.lockb": ""}
 	cases := []struct {
 		name    string
 		tracked []string
@@ -554,6 +554,13 @@ func TestDetectPackageManagers(t *testing.T) {
 		{"npm and pnpm", []string{"package-lock.json", "pnpm-lock.yaml"}, "npm", []string{npmCI}},
 		{"all", []string{"package-lock.json", "yarn.lock", "pnpm-lock.yaml"}, "npm", []string{npmCI}},
 		{"nested lock", []string{"sub/yarn.lock"}, "npm", nil},
+		{"bun", []string{"bun.lock"}, "bun", []string{"bun install --frozen-lockfile"}},
+		{"bun binary", []string{"bun.lockb"}, "bun", []string{"bun install --frozen-lockfile"}},
+		{"both bun locks", []string{"bun.lock", "bun.lockb"}, "bun", []string{"bun install --frozen-lockfile"}},
+		{"bun and npm", []string{"bun.lock", "bun.lockb", "package-lock.json"}, "npm", []string{npmCI}},
+		{"bun and yarn", []string{"bun.lock", "bun.lockb", "yarn.lock"}, "yarn", []string{"yarn install --frozen-lockfile"}},
+		{"bun and pnpm", []string{"bun.lock", "bun.lockb", "pnpm-lock.yaml"}, "pnpm", []string{"pnpm install --frozen-lockfile"}},
+		{"bun and ambiguous", []string{"bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml"}, "npm", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -572,7 +579,8 @@ func TestDetectPackageManagers(t *testing.T) {
 			t.Errorf("%s format:check: got %+v, want %+v", manager, got, want)
 		}
 	}
-	for manager, tracked := range map[string][]string{"npm": {"package-lock.json"}, "yarn": {"yarn.lock"}, "pnpm": {"pnpm-lock.yaml"}} {
+	for _, managerCase := range cases {
+		manager, tracked := managerCase.manager, managerCase.tracked
 		for _, c := range []struct {
 			name, scripts string
 			want          []string

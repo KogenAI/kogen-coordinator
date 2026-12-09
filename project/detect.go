@@ -133,6 +133,9 @@ func detectNpm(d *Detected, pkg map[string]any, tracked []string) {
 	case pnpm && !yarn:
 		manager = "pnpm"
 		d.Setup = append(d.Setup, "pnpm install --frozen-lockfile")
+	case !yarn && !pnpm && (slices.Contains(tracked, "bun.lock") || slices.Contains(tracked, "bun.lockb")):
+		manager = "bun"
+		d.Setup = append(d.Setup, "bun install --frozen-lockfile")
 	}
 	scripts := objectAt(pkg, "scripts")
 	var added []string
