@@ -300,7 +300,9 @@ func detectComposer(d *Detected, files map[string]string, tracked []string) {
 	} else {
 		d.Setup = append(d.Setup, "composer update --no-interaction --prefer-dist")
 	}
-	if strings.Contains(manifest, "phpunit/phpunit") {
+	if strings.Contains(manifest, "pestphp/pest") {
+		d.Checks = append(d.Checks, Check{Name: "composer-test", Run: "vendor/bin/pest"})
+	} else if strings.Contains(manifest, "phpunit/phpunit") {
 		d.Checks = append(d.Checks, Check{Name: "composer-test", Run: "vendor/bin/phpunit"})
 	}
 	if strings.Contains(manifest, "phpstan/phpstan") {

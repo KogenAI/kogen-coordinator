@@ -384,6 +384,7 @@ func TestDetectComposer(t *testing.T) {
 	fix := []string{"vendor/bin/php-cs-fixer fix"}
 	fixer := `{"require-dev":{"friendsofphp/php-cs-fixer":"^3"}}`
 	test := Check{Name: "composer-test", Run: "vendor/bin/phpunit"}
+	pest := Check{Name: "composer-test", Run: "vendor/bin/pest"}
 	stan := Check{Name: "composer-stan", Run: "vendor/bin/phpstan analyse"}
 	install := []string{"composer install --no-interaction --prefer-dist"}
 	update := []string{"composer update --no-interaction --prefer-dist"}
@@ -411,6 +412,10 @@ func TestDetectComposer(t *testing.T) {
 		{"both tools with tracked configs", map[string]string{"composer.json": both, "phpstan.neon": "", "phpunit.xml.dist": ""}, []string{"composer.json", "composer.lock", "phpstan.neon", "phpunit.xml.dist"}, Detected{Setup: install, Checks: []Check{test, stan}, Protect: []string{"phpunit.xml.dist", "phpstan.neon"}}},
 		{"all configs in order", map[string]string{"composer.json": "{}"}, []string{"phpstan.neon.dist", "phpstan.neon", "phpunit.xml.dist", "phpunit.xml", "composer.json"}, Detected{Setup: update, Protect: []string{"phpunit.xml", "phpunit.xml.dist", "phpstan.neon", "phpstan.neon.dist"}}},
 		{"untracked phpstan.neon", map[string]string{"composer.json": `{"phpstan/phpstan":"^2"}`, "phpstan.neon": ""}, []string{"composer.json", "composer.lock"}, Detected{Setup: install, Checks: []Check{stan}}},
+		{"pest only", map[string]string{"composer.json": `{"require-dev":{"pestphp/pest":"^3"}}`}, []string{"composer.json", "composer.lock"}, Detected{Setup: install, Checks: []Check{pest}}},
+		{"pest and phpunit run pest once", map[string]string{"composer.json": `{"require-dev":{"phpunit/phpunit":"^11","pestphp/pest":"^3"}}`}, []string{"composer.json", "composer.lock"}, Detected{Setup: install, Checks: []Check{pest}}},
+		{"pest with phpstan in order", map[string]string{"composer.json": `{"require-dev":{"pestphp/pest":"^3","phpstan/phpstan":"^2"}}`}, []string{"composer.json"}, Detected{Setup: update, Checks: []Check{pest, stan}}},
+		{"untracked pest composer.json", map[string]string{"composer.json": `{"require-dev":{"pestphp/pest":"^3"}}`}, []string{"README.md"}, Detected{}},
 		{"untracked composer.json", map[string]string{"composer.json": unit}, []string{"README.md", "phpunit.xml"}, Detected{}},
 		{"composer.json without text", nil, []string{"composer.json", "composer.lock", "phpunit.xml"}, Detected{}},
 		{"configs without a composer project", map[string]string{"phpunit.xml": ""}, []string{"phpunit.xml", "phpstan.neon"}, Detected{}},
