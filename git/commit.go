@@ -126,20 +126,20 @@ func (r *Repo) landed(s *sys.Session, spec CommitSpec) (string, error) {
 	}
 	tree, err := r.Resolve(head + "^{tree}")
 	if err != nil {
-		return "", err
+		return "", r.undoQueryError(spec.Start, head, err)
 	}
 	parent, err := r.Resolve(head + "^")
 	if err != nil {
-		return "", err
+		return "", r.undoQueryError(spec.Start, head, err)
 	}
 	cfg, err := r.exec(r.Dir, nil, nil, nil, "config", "--bool", "--get", "commit.gpgsign")
 	if err != nil {
-		return "", err
+		return "", r.undoQueryError(spec.Start, head, err)
 	}
 	signs := cfg.Status == 0 && cfg.Stdout == "true\n"
 	raw, err := r.ok(nil, "cat-file", "commit", head)
 	if err != nil {
-		return "", err
+		return "", r.undoQueryError(spec.Start, head, err)
 	}
 	if tree != spec.Tree || parent != spec.Start || (signs && !gpgsigRE.MatchString(raw)) {
 		if err := r.undo(spec.Start, head); err != nil {
@@ -163,7 +163,7 @@ func (r *Repo) landed(s *sys.Session, spec CommitSpec) (string, error) {
 	}
 	trailers, err := r.intentTrailers(head)
 	if err != nil {
-		return "", err
+		return "", r.undoQueryError(spec.Start, head, err)
 	}
 	if detail := trailerProblem(trailers, spec.Slug); detail != "" {
 		if err := r.undo(spec.Start, head); err != nil {
@@ -227,6 +227,15 @@ func (r *Repo) undo(start, made string) error {
 	}
 	_, err := r.ok(nil, "update-ref", "-m", "kogen: undo the unverified commit", "HEAD", start, made)
 	return err
+}
+
+// undoQueryError rolls back a commit that could not be verified, preserving both failures
+// and naming the retained commit if the ownership-checked rollback fails.
+func (r *Repo) undoQueryError(start, made string, queryErr error) error {
+	if err := r.undo(start, made); err != nil {
+		return fmt.Errorf("%w; rolling back the commit %s also failed, so it is retained: %w", queryErr, made, err)
+	}
+	return queryErr
 }
 
 // undoIfLanded handles an interrupt during `git commit`, which may still have let the
