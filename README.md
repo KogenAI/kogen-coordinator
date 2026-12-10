@@ -177,6 +177,8 @@ Build, vet and run the race-enabled tests:
 go build ./... && go vet ./... && go test -race -count=1 ./...
 ```
 
+Run `make check` before finishing a change.
+
 ### Golden files
 
 `project/testdata/golden.json`, `facts-golden.json` and `parity.json` hold recorded inputs and their recorded results, originally produced by the Elixir Kogen. Their golden tests compare the current Go output with them.
