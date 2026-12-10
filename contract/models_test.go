@@ -50,6 +50,23 @@ func TestModelsLineup(t *testing.T) {
 	}
 }
 
+func TestModelsDanglingLocalLink(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, project.ModelsPath, project.ModelsTemplate())
+	file := filepath.Join(root, project.LocalModelsPath)
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "missing"), file); err != nil {
+		t.Fatal(err)
+	}
+	lineup, err := project.LoadModels(root)
+	e := wantSysError(t, err, "environment", "project_config_invalid", 3)
+	if lineup != nil || !strings.Contains(e.Detail, project.LocalModelsPath) {
+		t.Fatalf("dangling override: %+v, %+v", lineup, e)
+	}
+}
+
 func TestModelsValidation(t *testing.T) {
 	for _, body := range []string{
 		"models:\n  build: {provider: openai-compatible, model: m, effort: high}\n",

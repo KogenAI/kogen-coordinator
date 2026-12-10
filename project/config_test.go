@@ -246,7 +246,7 @@ func TestParseConfigRefusesModelsKey(t *testing.T) {
 	}
 	// A project file without the key still parses, with the default roles.
 	if cfg := mustParse(t, "version: 1\n"); !maps.Equal(cfg.Models, DefaultModels()) {
-		t.Errorf("models %+v", cfg.Models)
+		t.Errorf("models %+v, want the defaults", cfg.Models)
 	}
 }
 
@@ -998,15 +998,30 @@ func TestLoadConfigCommittedErrorsComeBeforeLocalFiles(t *testing.T) {
 }
 
 func TestLoadConfigUnreadableLocalFile(t *testing.T) {
-	root := localRoot(t, "", "")
-	if err := os.MkdirAll(filepath.Join(root, LocalChecksPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_, err := LoadConfig(root)
-	se, ok := sys.AsError(err)
-	if !ok || se.Class != "environment" || se.Reason != "project_config_invalid" || se.Exit != 3 ||
-		!strings.HasPrefix(se.Detail, "read "+filepath.Join(root, LocalChecksPath)+": ") || len(se.Lines) != 0 {
-		t.Fatalf("got %+v", err)
+	for _, rel := range []string{LocalModelsPath, LocalChecksPath} {
+		for _, kind := range []string{"directory", "dangling"} {
+			t.Run(rel+"/"+kind, func(t *testing.T) {
+				root := localRoot(t, "", "")
+				writeFile(t, root, ModelsPath, ModelsTemplate())
+				file := filepath.Join(root, rel)
+				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if kind == "directory" {
+					if err := os.Mkdir(file, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				} else if err := os.Symlink(filepath.Join(root, "missing"), file); err != nil {
+					t.Fatal(err)
+				}
+				cfg, err := LoadConfig(root)
+				se, ok := sys.AsError(err)
+				if !ok || cfg != nil || se.Class != "environment" || se.Reason != "project_config_invalid" || se.Exit != 3 ||
+					!strings.HasPrefix(se.Detail, "read "+file+": ") || len(se.Lines) != 0 {
+					t.Fatalf("got %+v, %v", cfg, err)
+				}
+			})
+		}
 	}
 }
 

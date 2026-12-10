@@ -43,7 +43,9 @@ func LoadModels(root string) (*ModelLineup, error) {
 		b, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
 			if path == LocalModelsPath && os.IsNotExist(err) {
-				continue
+				if _, entryErr := os.Lstat(filepath.Join(root, path)); os.IsNotExist(entryErr) {
+					continue
+				}
 			}
 			return nil, sys.Fail("environment", "project_config_invalid", fmt.Sprintf("read %s: %v", path, err), 3)
 		}

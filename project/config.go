@@ -127,7 +127,7 @@ func (c *Config) NamedCommands() []NamedCommand {
 // first failure is the only one reported: errors are environment/not_initialized (the file is
 // absent), environment/project_config_unreadable (it exists but cannot be read),
 // environment/old_kogen_config and environment/project_config_invalid. A models file or local
-// checks file that does not exist is skipped; none is ever written.
+// checks file with no directory entry is skipped; none is ever written.
 func LoadConfig(root string) (*Config, error) {
 	file := filepath.Join(root, ConfigPath)
 	if _, err := os.Lstat(file); err != nil && os.IsNotExist(err) {
@@ -162,7 +162,9 @@ func applyFiles(root string, cfg *Config) error {
 		b, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
 			if os.IsNotExist(err) {
-				return "", false, nil
+				if _, entryErr := os.Lstat(filepath.Join(root, rel)); os.IsNotExist(entryErr) {
+					return "", false, nil
+				}
 			}
 			return "", false, sys.Fail("environment", "project_config_invalid", fmt.Sprintf("read %s: %v", filepath.Join(root, rel), err), 3)
 		}
@@ -202,8 +204,8 @@ func applyFiles(root string, cfg *Config) error {
 	return nil
 }
 
-// parseChecksFile validates the text of a host-local check file (a root mapping whose only key
-// is checks, a list of {name, run}) against the committed checks and returns the commands by
+// parseChecksFile validates the text of a host-local check file (a root mapping whose only key is
+// checks, a list of {name, run}) against the committed checks and returns the commands by
 // name; it returns none when there are problems.
 func parseChecksFile(text string, committed []Check) (map[string]string, []problem) {
 	node, problems := parseYAML(text)
