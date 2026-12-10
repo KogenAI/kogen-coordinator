@@ -139,6 +139,62 @@ func TestGherkinProblems(t *testing.T) {
 	}
 }
 
+func TestGherkinReportsEveryProblem(t *testing.T) {
+	cases := []struct {
+		name, text string
+		want       []GherkinProblem
+	}{
+		{"several with late outline detection", "Feature: Broken\nScenario: first\nThen ok\nstray words\nScenario Outline: second\nThen ok\nmore words\nScenario: third\nThen ok\nlast words", []GherkinProblem{
+			{4, "unexpected text: stray words"},
+			{5, "Scenario Outline second has no Examples rows"},
+			{7, "unexpected text: more words"},
+			{10, "unexpected text: last words"},
+		}},
+		{"outline at end and unclosed doc", "Feature: Broken\nScenario Outline: out\nThen ok\nstray words\n```\ncontents", []GherkinProblem{
+			{2, "Scenario Outline out has no Examples rows"},
+			{4, "unexpected text: stray words"},
+			{5, "the doc string is not closed"},
+		}},
+		{"invalid rows and tags are discarded", "Feature: Broken\nScenario Outline: out\nThen ok\nExamples:\n| a | b |\n| 1 |\n| 2 | 3 |\n@x y z\nScenario: last\nThen ok\nstray words", []GherkinProblem{
+			{6, "this row has 1 cells, the header 2"},
+			{8, "a tag must start with @: y"},
+			{11, "unexpected text: stray words"},
+		}},
+		{"no feature suppresses cascades", "Scenario: s\nThen x\nmore words", []GherkinProblem{
+			{1, "expected Feature:, got: Scenario: s"},
+		}},
+		{"missing feature", "# comment\n@tag", []GherkinProblem{
+			{1, "the file has no Feature:"},
+		}},
+		{"feature after bad preamble", "bad preamble\nmore preamble\nFeature: Broken\nThen x\n| a |", []GherkinProblem{
+			{1, "expected Feature:, got: bad preamble"},
+			{4, "a step must belong to a Scenario or Background: Then x"},
+			{5, "a table must follow a step or Examples:"},
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scenarios, err := ParseGherkin(c.text)
+			ge, ok := err.(*GherkinError)
+			if !ok {
+				t.Fatalf("got error %v, want *GherkinError", err)
+			}
+			if scenarios != nil {
+				t.Errorf("got scenarios %v on syntax failure", scenarios)
+			}
+			if !slices.Equal(ge.Problems, c.want) {
+				t.Errorf("problems = %+v, want %+v", ge.Problems, c.want)
+			}
+			if ge.Line != c.want[0].Line || ge.Message != c.want[0].Message {
+				t.Errorf("first problem = %d: %s, want %+v", ge.Line, ge.Message, c.want[0])
+			}
+			if want := "line " + strconv.Itoa(c.want[0].Line) + ": " + c.want[0].Message; ge.Error() != want {
+				t.Errorf("Error() = %q, want %q", ge.Error(), want)
+			}
+		})
+	}
+}
+
 func TestGherkinRules(t *testing.T) {
 	cases := []struct {
 		name, text string

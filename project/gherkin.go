@@ -30,10 +30,18 @@ type Scenario struct {
 	Outline *Outline // nil unless the scenario is an Examples row
 }
 
-// GherkinError is a feature that cannot be read: the line and the problem.
-type GherkinError struct {
+// GherkinProblem is one syntax problem at its source line.
+type GherkinProblem struct {
 	Line    int
 	Message string
+}
+
+// GherkinError describes an unreadable feature. Line and Message describe the
+// first problem; Problems contains all problems in source-line order.
+type GherkinError struct {
+	Line     int
+	Message  string
+	Problems []GherkinProblem
 }
 
 func (e *GherkinError) Error() string { return fmt.Sprintf("line %d: %s", e.Line, e.Message) }
@@ -65,11 +73,12 @@ type gRow struct {
 }
 
 type gExamplesBlock struct {
-	line      int
-	tags      []string
-	header    []string
-	hasHeader bool
-	rows      []gRow
+	line       int
+	tags       []string
+	header     []string
+	hasHeader  bool
+	rows       []gRow
+	rowProblem bool // a wrong-width row exists, but is discarded from rows
 }
 
 // gCur is the open Background or Scenario.
@@ -94,41 +103,53 @@ type gState struct {
 	docFence          string
 	docLine           int
 	inRule            bool
+	problems          []GherkinProblem
+	expectedFeature   bool
 }
 
 func gFail(n int, format string, a ...any) {
-	panic(&GherkinError{n, fmt.Sprintf(format, a...)})
+	panic(GherkinProblem{n, fmt.Sprintf(format, a...)})
 }
 
 // ParseGherkin reads a `.feature` file (English keywords) far enough to know its scenarios:
 // Kogen counts the expected scenarios itself (VER-4) and checks the Intent's acceptance rules
-// (SHP-5). An unreadable file is a *GherkinError.
+// (SHP-5). An unreadable file is a *GherkinError with all syntax problems and no scenarios.
 func ParseGherkin(text string) (scenarios []Scenario, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			ge, ok := r.(*GherkinError)
-			if !ok {
-				panic(r)
-			}
-			scenarios, err = nil, ge
-		}
-	}()
 	st := &gState{}
 	text = strings.TrimPrefix(text, "\uFEFF")
 	for i, raw := range strings.Split(text, "\n") {
-		st.line(raw, i+1)
+		st.readLine(raw, i+1)
 	}
 	if st.docFence != "" {
-		gFail(st.docLine, "the doc string is not closed")
+		st.problems = append(st.problems, GherkinProblem{st.docLine, "the doc string is not closed"})
 	}
-	if st.mode == gStart {
-		gFail(1, "the file has no Feature:")
+	if st.mode == gStart && len(st.problems) == 0 {
+		st.problems = append(st.problems, GherkinProblem{1, "the file has no Feature:"})
 	}
 	st.close()
+	if len(st.problems) > 0 {
+		slices.SortStableFunc(st.problems, func(a, b GherkinProblem) int { return a.Line - b.Line })
+		first := st.problems[0]
+		return nil, &GherkinError{Line: first.Line, Message: first.Message, Problems: st.problems}
+	}
 	for _, c := range st.out {
 		scenarios = append(scenarios, pickles(c)...)
 	}
 	return scenarios, nil
+}
+
+// A failed line contributes one problem and is otherwise discarded.
+func (st *gState) readLine(raw string, n int) {
+	defer func() {
+		if r := recover(); r != nil {
+			problem, ok := r.(GherkinProblem)
+			if !ok {
+				panic(r)
+			}
+			st.problems = append(st.problems, problem)
+		}
+	}()
+	st.line(raw, n)
 }
 
 func hasAnyPrefix(t string, prefixes []string) bool {
@@ -150,7 +171,11 @@ func (st *gState) line(raw string, n int) {
 		st.tags = append(st.tags, gTags(t, n)...)
 	case st.mode == gStart:
 		if !strings.HasPrefix(t, "Feature:") {
-			gFail(n, "expected Feature:, got: %s", t)
+			if !st.expectedFeature {
+				st.expectedFeature = true
+				gFail(n, "expected Feature:, got: %s", t)
+			}
+			return
 		}
 		st.mode, st.featureTags, st.tags = gFeature, st.tags, nil
 	case strings.HasPrefix(t, "Background:"):
@@ -250,12 +275,13 @@ func (st *gState) row(t string, n int) {
 		}
 		ex := st.cur.examples[len(st.cur.examples)-1]
 		if ex.hasHeader {
+			if len(cells) != len(ex.header) {
+				ex.rowProblem = true
+				gFail(n, "this row has %d cells, the header %d", len(cells), len(ex.header))
+			}
 			ex.rows = append(ex.rows, gRow{n, cells})
 		} else {
 			ex.header, ex.hasHeader = cells, true
-		}
-		if len(cells) != len(ex.header) {
-			gFail(n, "this row has %d cells, the header %d", len(cells), len(ex.header))
 		}
 		st.mode = gExamples
 		return
@@ -312,8 +338,10 @@ func (st *gState) close() {
 		}
 		return
 	}
-	if c.outline && !slices.ContainsFunc(c.examples, func(e *gExamplesBlock) bool { return len(e.rows) > 0 }) {
-		gFail(c.line, "Scenario Outline %s has no Examples rows", c.name)
+	// A wrong-width row already has its own diagnostic; it is not a missing row.
+	if c.outline && !slices.ContainsFunc(c.examples, func(e *gExamplesBlock) bool { return len(e.rows) > 0 || e.rowProblem }) {
+		st.problems = append(st.problems, GherkinProblem{c.line, fmt.Sprintf("Scenario Outline %s has no Examples rows", c.name)})
+		return
 	}
 	c.bg = slices.Concat(st.bg, st.ruleBG)
 	st.out = append(st.out, c)

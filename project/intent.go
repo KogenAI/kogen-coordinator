@@ -347,7 +347,11 @@ func CheckIntent(root, slug string, overlay map[string][]byte) (*Intent, []Scena
 	scenarios, err := ParseGherkin(string(b))
 	if err != nil {
 		ge := err.(*GherkinError)
-		lines := append([]string{fmt.Sprintf("acceptance.feature line %d: %s", ge.Line, ge.Message)}, lintIntent(intent, nil, false, userName)...)
+		var lines []string
+		for _, p := range ge.Problems {
+			lines = append(lines, fmt.Sprintf("acceptance.feature line %d: %s", p.Line, p.Message))
+		}
+		lines = append(lines, lintIntent(intent, nil, false, userName)...)
 		return nil, nil, parseError(lines...)
 	}
 	if problems := lintIntent(intent, scenarios, true, userName); len(problems) > 0 {
