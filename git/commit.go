@@ -1,6 +1,7 @@
 package git
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -57,15 +58,18 @@ func (r *Repo) Commit(s *sys.Session, spec CommitSpec) (string, error) {
 	if err := r.ReadTree(spec.Tree); err != nil {
 		return "", err
 	}
+	// Attribute the ref update to this invocation, not to a resembling commit or
+	// simply to whichever commit happens to occupy HEAD during cleanup.
+	action := "kogen-commit-" + rand.Text()
 	bound := commitTimeout()
-	res, err := runHooked(s, UnsetPrefix()+"git commit -q -F "+shellQuote(spec.MessageFile), r.Dir,
+	res, err := runHooked(s, UnsetPrefix()+`GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'core.logAllRefUpdates'='true'" GIT_REFLOG_ACTION=`+shellQuote(action)+" git commit -q -F "+shellQuote(spec.MessageFile), r.Dir,
 		sys.Options{FinishOnInterrupt: true, KillGroupOnExit: true}, bound)
 	if err != nil {
-		r.undoIfLanded(spec.Start)
+		r.undoIfLanded(spec.Start, action)
 		return "", err
 	}
 	if res.TimedOut {
-		r.undoIfLanded(spec.Start)
+		r.undoIfLanded(spec.Start, action)
 		return "", timeoutError([]string{"commit", "-q", "-F", spec.MessageFile}, bound)
 	}
 	if res.Status != 0 {
@@ -239,10 +243,19 @@ func (r *Repo) undoQueryError(start, made string, queryErr error) error {
 }
 
 // undoIfLanded handles an interrupt during `git commit`, which may still have let the
-// commit land (CLI-7).
-func (r *Repo) undoIfLanded(start string) {
-	if head := r.Head(); head != "" && head != start {
-		r.undo(start, head)
+// commit land (CLI-7). Only this invocation's reflog entry proves ownership; undo's
+// expected-old-value check then prevents overwriting an independent ref update.
+func (r *Repo) undoIfLanded(start, action string) {
+	out, err := r.ok(nil, "reflog", "show", "--format=%H%x00%gs", "HEAD")
+	if err != nil {
+		return
+	}
+	for _, entry := range strings.Split(out, "\n") {
+		made, subject, _ := strings.Cut(entry, "\x00")
+		if strings.HasPrefix(subject, action+": ") {
+			r.undo(start, made)
+			return
+		}
 	}
 }
 

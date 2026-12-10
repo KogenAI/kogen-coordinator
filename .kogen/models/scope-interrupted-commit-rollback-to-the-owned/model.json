@@ -1,0 +1,12 @@
+{
+  "None": false,
+  "Path": ".kogen/models/scope-interrupted-commit-rollback-to-the-owned/model.qnt",
+  "Invariants": [
+    "ForeignRefSurvives",
+    "OwnedCommitRollsBack",
+    "RollbackRequiresOwnership"
+  ],
+  "Seed": "17",
+  "Samples": "1000",
+  "Steps": "20"
+}
